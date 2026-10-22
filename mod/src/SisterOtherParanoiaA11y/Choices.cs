@@ -31,6 +31,7 @@ namespace SisterOtherParanoiaA11y
             public string Text;
             public bool Locked;
             public IChoiceHandlerActor Actor;
+            public UnityEngine.UI.Button Button;   // 面板兜底路径用（Actor 为空时）
         }
 
         private static IChoiceHandlerManager _mgr;
@@ -70,7 +71,7 @@ namespace SisterOtherParanoiaA11y
                     {
                         string s = TextProc.Clean(c.Summary);  // LocalizableText → string
                         if (string.IsNullOrWhiteSpace(s)) continue;
-                        Item it;
+                        Item it = default(Item);
                         it.Id = c.Id;
                         it.Text = s;
                         it.Locked = c.Locked;
@@ -84,6 +85,13 @@ namespace SisterOtherParanoiaA11y
                 Plugin.Log.LogWarning("[Choices] 轮询异常: " + e.Message);
                 return;
             }
+
+            // 兜底：Actors 轮询拿不到，但画面上确实弹出了选项面板时，
+            // 直接从面板的选项按钮里读（v0.1.0.2 加入）。依据：
+            //   ChoiceHandlerPanel.ChoiceButtons (protected List<ChoiceHandlerButton>)
+            //   ChoiceHandlerButton.ChoiceState (public ChoiceState)
+            //   ScriptableButton.UIComponent.onClick.Invoke() → OnButtonClick → 面板 → actor
+            if (_scratch.Count == 0) FillFromPanel();
 
             if (SameAsCache()) return;
             _items.Clear();
@@ -102,6 +110,59 @@ namespace SisterOtherParanoiaA11y
                 if (_items[i].Id != _scratch[i].Id || _items[i].Locked != _scratch[i].Locked)
                     return false;
             return true;
+        }
+
+        // ================= 面板兜底（v0.1.0.2） =================
+
+        private static Naninovel.UI.ChoiceHandlerPanel _panel;
+        private static System.Reflection.PropertyInfo _procButtons;
+        private static bool _panelProbed;
+
+        private static void FillFromPanel()
+        {
+            try
+            {
+                if (!_panelProbed)
+                {
+                    _panelProbed = true;
+                    // ChoiceHandlerPanel.ChoiceButtons 是 protected 属性，反射取只读副本
+                    for (var t = typeof(Naninovel.UI.ChoiceHandlerPanel); t != null; t = t.BaseType)
+                    {
+                        var p = t.GetProperty("ChoiceButtons",
+                            System.Reflection.BindingFlags.Instance |
+                            System.Reflection.BindingFlags.NonPublic |
+                            System.Reflection.BindingFlags.Public);
+                        if (p != null) { _procButtons = p; break; }
+                    }
+                }
+                if (_procButtons == null) return;
+
+                if (_panel == null) _panel = Engine.GetService<IUIManager>().GetUI<Naninovel.UI.ChoiceHandlerPanel>();
+                if (_panel == null || !_panel.Visible) return;
+
+                var list = _procButtons.GetValue(_panel) as System.Collections.IEnumerable;
+                if (list == null) return;
+
+                foreach (var o in list)
+                {
+                    var btn = o as Naninovel.UI.ChoiceHandlerButton;
+                    if (btn == null) continue;
+                    var st = btn.ChoiceState;
+                    string s = TextProc.Clean(st.Summary);
+                    if (string.IsNullOrWhiteSpace(s)) continue;
+                    Item it = default(Item);
+                    it.Id = st.Id;
+                    it.Text = s;
+                    it.Locked = st.Locked;
+                    it.Actor = null;
+                    it.Button = btn.GetComponent<UnityEngine.UI.Button>();
+                    _scratch.Add(it);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[Choices] 面板兜底异常: " + e.Message);
+            }
         }
 
         private static string BuildAnnouncement()
@@ -138,7 +199,8 @@ namespace SisterOtherParanoiaA11y
             Speech.Speak("已选择：" + item.Text, true);
             try
             {
-                item.Actor.HandleChoice(item.Id);
+                if (item.Actor != null) item.Actor.HandleChoice(item.Id);
+                else if (item.Button != null) item.Button.onClick.Invoke();
             }
             catch (Exception e)
             {

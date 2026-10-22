@@ -32,7 +32,7 @@ namespace SisterOtherParanoiaA11y
     /// <summary>
     /// 菜单 / 存档 / 设置等界面的键盘导航与朗读。
     ///
-    ///   Tab          进入 / 退出导航模式
+    ///   Tab          进入 / 退出导航模式（逐作钩子 GameNavTogglePressed 填了就以钩子为准）
     ///   上 / 下      上一项 / 下一项
     ///   左 / 右      调整滑条
     ///   回车 / 空格  激活（按钮点击、开关切换、输入框聚焦）
@@ -170,6 +170,23 @@ namespace SisterOtherParanoiaA11y
         }
 
         // ================= 进入 / 退出 =================
+
+        /// <summary>
+        /// 这一帧是否按下了「进入 / 退出导航模式」。
+        ///
+        /// 平台层原来把 Tab 写死在这里；0.1.0.2 起改为先问逐作钩子
+        /// <see cref="A11yHost.GameNavTogglePressed"/>：本作游戏中 Tab 被界面切换占用，
+        /// 必须在逐作层换成组合键。钩子没填时退回 Tab，上游三作 + 第四作行为不变。
+        /// </summary>
+        private static bool NavTogglePressed()
+        {
+            var f = A11yHost.GameNavTogglePressed;
+            if (f != null)
+            {
+                try { return f(); } catch { return false; }
+            }
+            return KeyEdge.Pressed(KeyCode.Tab);
+        }
 
         public static void Toggle()
         {
@@ -1495,7 +1512,7 @@ namespace SisterOtherParanoiaA11y
                 }
             }
 
-            if (KeyEdge.Pressed(KeyCode.Tab)) { Diag("Tab 检测到 active=" + _active + " frame=" + Time.frameCount); Toggle(); return; }
+            if (NavTogglePressed()) { Diag("导航开关键检测到 active=" + _active + " frame=" + Time.frameCount); Toggle(); return; }
 
             // 游戏**自己**换面板时（例如姓名输入按回车 →「<确认文案>」
             // 确认框：promptUI 与 confirmationUI 直接 SetActive 互换）不会通知我们，

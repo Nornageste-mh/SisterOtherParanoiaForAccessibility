@@ -43,7 +43,7 @@ namespace SisterOtherParanoiaA11y
     ///   sendNavigationEvents；只在导航模式接管时由 UiNav 掐 submit 通路
     ///   （A11yHost.ShouldMuteUnitySubmit）。
     /// </summary>
-    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.1")]
+    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.2")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "sop.a11y.reader";
@@ -62,12 +62,14 @@ namespace SisterOtherParanoiaA11y
         internal static ConfigEntry<bool> CfgReadChoices;
         internal static ConfigEntry<bool> CfgChoiceHotkeys;
         internal static ConfigEntry<bool> CfgReadHotspots;
+        internal static ConfigEntry<bool> CfgReadInWorld;
         internal static ConfigEntry<bool> CfgAnnounceOnSkipStop;
         internal static ConfigEntry<string> CfgRepeatKey;
         internal static ConfigEntry<string> CfgSpeechBackend;
 
         // ---- 界面导航 ----
         internal static ConfigEntry<bool> CfgMenuNav;
+        internal static ConfigEntry<string> CfgNavKey;
         internal static ConfigEntry<bool> CfgNavBlockGame;
         internal static ConfigEntry<bool> CfgSortByPosition;
         internal static ConfigEntry<bool> CfgVisibleOnly;
@@ -109,6 +111,12 @@ namespace SisterOtherParanoiaA11y
                 "遇到场景点击热点（@waitClick）时播报「等待场景点击」，并可用数字键 1-9 触发。\n" +
                 "本作全库共 47 处（P0 统计）。鼠标操作完全不受影响。");
 
+            CfgReadInWorld = Config.Bind("朗读", "世界物件播报", true,
+                "剧情画面里那些「看得见、点得到、但不是按钮」的物件（世界脚本触发器、星星、\n" +
+                "悬停触发器等）出现时播报，并可用数字键 1-9 触发。\n" +
+                "这些物件不是 uGUI 控件，菜单导航扫不到；本作的探索段落全靠它们推进。\n" +
+                "触发走游戏自己的点击入口，不模拟鼠标。");
+
             CfgAnnounceOnSkipStop = Config.Bind("朗读", "快进停止时补念当前句", true,
                 "快进停下来时把停在的那一句补念出来。\n" +
                 "快进期间补丁不朗读（否则刷屏），停下来那一刻屏幕上是什么，读屏用户完全不知道 —— 这一项补这个缺口。");
@@ -124,11 +132,18 @@ namespace SisterOtherParanoiaA11y
 
             CfgMenuNav = Config.Bind("界面导航", "菜单键盘导航", true,
                 "让标题菜单 / 存读档 / 设置可以用键盘操作并被朗读。\n" +
-                "  Tab          进入 / 退出导航模式\n" +
+                "  导航开关键  进入 / 退出导航模式（见下一项，本作默认 Ctrl+Alt+Shift+R）\n" +
                 "  上 / 下      上一项 / 下一项\n" +
                 "  左 / 右      调整滑条\n" +
                 "  回车 / 空格  激活\n" +
                 "  Home / End   第一项 / 最后一项");
+
+            CfgNavKey = Config.Bind("界面导航", "导航模式开关键", "Ctrl+Alt+Shift+R",
+                "进入 / 退出菜单导航模式的按键。写法：单键写 KeyCode 名（如 F9），组合键用 +\n" +
+                "连接，修饰键写 Alt / Ctrl / Shift（如 Ctrl+Alt+R）。\n" +
+                "**本作必须用组合键**：游戏自己大量占用 Tab（Naninovel 默认 UI 键位 +\n" +
+                "本作自定义界面切换），单独一个 Tab 会两边互相抢，玩家想切界面时会误开关导航。\n" +
+                "留空 = 停用这个开关（导航仍可用 Esc 退出）。");
 
             CfgNavBlockGame = Config.Bind("界面导航", "导航时禁用游戏输入", true,
                 "在导航模式期间暂停 Naninovel 的输入（防止空格推进剧情）。\n" +
@@ -152,12 +167,21 @@ namespace SisterOtherParanoiaA11y
                 "（v0.1.0.0 尚未实机探测，默认关闭。）");
 
             CfgExcludeNames = Config.Bind("界面导航", "排除的对象名",
-                "Scrollbar,Scrollbar Vertical,Scrollbar Horizontal,SceneAssistantUI,ExternalScriptsUI,ScriptNavigatorUI",
+                "Scrollbar,Scrollbar Vertical,Scrollbar Horizontal," +
+                "SceneAssistantUI,ScriptNavigatorUI,ExternalScriptsUI," +
+                "ColorPicker,ColorField,VariableInputUI," +
+                "NumericVariableField,UnlockableField,ScrollableInputField," +
+                "ScriptField,SliderField,StringVariableField,FloatField,ToggleField," +
+                "DropdownField,ListField,PlayScriptButton",
                 "这些对象**及其整棵子树**里的控件不纳入导航（按祖先链匹配，**全等**比较，不是正则）。\n" +
-                "默认排除：滚动条（滚动请用 PageUp / PageDown，滚动条本身只会占位置），\n" +
-                "以及 Naninovel 自带的开发者调试界面（SceneAssistantUI / ExternalScriptsUI / " +
-                "ScriptNavigatorUI）。这些名字实查自 Addressables 里的 UI 预制体清单。\n" +
-                "多个名字用逗号分隔；清空则不过滤。");
+                "默认排除三类：\n" +
+                "  · 滚动条 —— 滚动请用 PageUp / PageDown，滚动条本身只会占位置；\n" +
+                "  · Naninovel 的开发者调试界面（SceneAssistantUI / ScriptNavigatorUI /\n" +
+                "    ExternalScriptsUI）与取色器（ColorPicker / ColorField）；\n" +
+                "  · 调试界面里的各种字段控件（变量输入、数值字段、下拉、开关等）——\n" +
+                "    它们平时是隐藏的，露出来也只会让读屏用户在「第几项」里数到一堆没用的东西。\n" +
+                "名字全部实查自 Addressables 里的 UI 预制体清单（60 个根面板，见\n" +
+                "work/ui_inventory.txt），不是猜的。多个名字用逗号分隔；清空则不过滤。");
 
 
             CfgStartupHint = Config.Bind("其它", "启动时播报", true,
@@ -184,13 +208,22 @@ namespace SisterOtherParanoiaA11y
             A11yHost.BlockGameAdvance    = () => UiNav.BlockGameAdvance;
             A11yHost.ShouldMuteUnitySubmit = () => UiNav.ShouldMuteUnitySubmit;
 
-            // 四个逐作标签钩子（v0.1.0.1 起启用）：不填时界面导航会念对象名
+            // 四个逐作标签钩子（v0.1.0.2 起启用）：不填时界面导航会念对象名
             // 与类型名（SkipButton、Object1、GrandEnd…），实测反馈「ID/函数名/对象名」。
             // 表里每一条的依据见 UiNav.Game.cs 的注释与 work/ui_inventory.txt。
             A11yHost.GameTextIsNoise    = UiNav.GameTextIsNoise;
             A11yHost.GameLabelOf        = UiNav.GameLabelOf;
             A11yHost.GameGroupName      = UiNav.GameGroupName;
             A11yHost.GameGroupPriority  = UiNav.GameGroupPriority;
+
+            // 导航开关键钩子（v0.1.0.2 起启用）：平台层原来写死 Tab，本作 Tab 被
+            // 界面切换占用，必须在逐作层换成组合键。这里把它交给配置项。
+            A11yHost.GameNavTogglePressed = () =>
+            {
+                if (CfgMenuNav == null || !CfgMenuNav.Value) return false;
+                string spec = CfgNavKey != null ? CfgNavKey.Value : "";
+                return Hotkey.Down(spec);
+            };
 
             // 每帧入口：UiNav + 选项轮询。Naninovel 事件挂载见 Update 里的引擎轮询。
             A11yHost.TickUiNav = () =>
@@ -257,6 +290,7 @@ namespace SisterOtherParanoiaA11y
                 }
 
                 if (A11yHost.TickUiNav != null) A11yHost.TickUiNav();
+                InWorld.Tick();
 
                 UpdateInputBlock();
 
@@ -307,7 +341,8 @@ namespace SisterOtherParanoiaA11y
         }
 
         /// <summary>
-        /// 数字键 1-9：有选项 → 选选项；无选项且在等场景点击 → 触发热点。
+        /// 数字键 1-9：有选项 → 选选项；无选项且 @waitClick 在等 → 触发场景热点；
+        /// 都没有 → 触发世界物件（InWorld）。
         /// 导航模式下不响应（数字键交给 UiNav / 输入框打字）。
         /// </summary>
         private void HandleDigitKeys()
@@ -317,7 +352,7 @@ namespace SisterOtherParanoiaA11y
             {
                 if (!KeyEdge.DigitPressed(n)) continue;
                 if (Choices.HasChoices) Choices.HandleDigit(n);
-                else Hotspots.HandleDigit(n);
+                else if (!Hotspots.HandleDigit(n)) InWorld.HandleDigit(n);
                 return;
             }
         }
@@ -344,7 +379,9 @@ namespace SisterOtherParanoiaA11y
             // 6 秒后播报（等启动画面稳定）
             if (Time.unscaledTime - _startTime < 6f) return;
             _hintDone = true;
-            Speech.Speak("无障碍补丁已加载。Tab 进入菜单导航，数字键选择选项，退格键重读上一句。", true);
+            string navKey = CfgNavKey != null ? CfgNavKey.Value : "";
+            if (string.IsNullOrWhiteSpace(navKey)) navKey = "导航开关键（同配置项）";
+            Speech.Speak("无障碍补丁已加载。" + navKey + " 进入菜单导航，数字键选择选项，退格键重读上一句。", true);
         }
 
         private void OnDestroy()

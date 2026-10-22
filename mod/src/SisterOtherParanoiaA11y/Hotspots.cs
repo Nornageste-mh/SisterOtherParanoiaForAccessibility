@@ -92,12 +92,15 @@ namespace SisterOtherParanoiaA11y
             }
         }
 
-        /// <summary>数字键 1-9 → 触发对应热点（仅在 WaitClick 等待期间有效）。</summary>
-        public static void HandleDigit(int n)
+        /// <summary>
+        /// 数字键 1-9 → 触发对应热点（仅在 WaitClick 等待期间有效）。
+        /// 返回 true 表示这次按键归热点（Plugin 据此决定要不要再问 InWorld）。
+        /// </summary>
+        public static bool HandleDigit(int n)
         {
-            if (_pendingIds.Count == 0) return;
-            if (Plugin.CfgReadHotspots != null && !Plugin.CfgReadHotspots.Value) return;
-            if (n < 1 || n > _pendingIds.Count || n > 9) return;  // 范围外静默（可能与选项数字键撞车，选项优先）
+            if (_pendingIds.Count == 0) return false;
+            if (Plugin.CfgReadHotspots != null && !Plugin.CfgReadHotspots.Value) return false;
+            if (n < 1 || n > _pendingIds.Count || n > 9) return false;  // 范围外交给别人（选项优先在 Plugin 里判）
 
             string id = _pendingIds[n - 1];
             if (ForceClick(id))
@@ -110,6 +113,7 @@ namespace SisterOtherParanoiaA11y
             {
                 Speech.Speak("热点 " + id + " 当前不可点。", true);
             }
+            return true;
         }
 
         private static bool ForceClick(string id)

@@ -1,0 +1,76 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SisterOtherParanoiaA11yProbe</AssemblyName>
+    <RootNamespace>SisterOtherParanoiaA11yProbe</RootNamespace>
+    <Version>0.0.0.1</Version>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>CS0169;CS0414;CS0649;CS0162</NoWarn>
+    <Deterministic>true</Deterministic>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 探针插件要跟游戏里的 BepInEx 版本对齐：引用 mod\bep_dl（build.ps1 的下载产物，
+         与安装包里的 BepInEx 同一份）来编译；运行时用的是游戏目录里已装的那一份。 -->
+    <Reference Include="BepInEx">
+      <HintPath>..\..\mod\bep_dl\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>..\..\mod\bep_dl\BepInEx\core\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Naninovel 运行时（探针要检查它的事件 / 接口在运行时在不在） -->
+    <Reference Include="Elringus.Naninovel.Runtime">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Elringus.Naninovel.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Naninovel.Common">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Naninovel.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UniTask">
+      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UniTask.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,372 @@
+using System;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+
+namespace SisterOtherParanoiaA11y
+{
+    /// <summary>
+    /// 《妹妹、他人、妄想症》读屏无障碍补丁 —— 逐作层入口（L3）。
+    ///
+    /// 平台层（Speech / Nvda / Sapi / Zdsr / UiNav / KeyEdge / Hotkey / Repeat）
+    /// 从 A11yFramework 整份拷来，一行都不要改；本文件负责：
+    ///   1) 注册配置项（「朗读」「界面导航」「其它」三组）
+    ///   2) 把配置与钩子填进 A11yHost（契约层）
+    ///   3) Naninovel 事件的挂载调度（引擎初始化完成后）
+    ///
+    /// === 补丁点一览（方法名全部来自反编译实查 / ilspycmd）===
+    ///
+    ///   功能                          挂载点（实查来源）
+    ///   --------------------------    ------------------------------------------
+    ///   台词朗读                      Naninovel 公开事件 ITextPrinterManager.OnPrintStarted
+    ///                                 （ilspycmd 反编译 Elringus.Naninovel.Runtime.dll）
+    ///   选项朗读 + 数字键 1-9 选择    Naninovel 公开事件 + IChoiceHandlerActor.HandleChoice
+    ///                                 （同上；旧模组 1.2.0 实机跑通同款轮询）
+    ///   场景热点点击（本作特有形态）  IScriptPlayer.OnCommandExecutionStart
+    ///                                 （command is CustomCommands.WaitClick）+ 反射
+    ///                                 nysec.UI.ClickAdvanceTarget.registry / clickedThisFrame
+    ///   菜单 / 存读档 / 设置键盘导航  无挂载点：UiNav 每帧扫描 Selectable
+    ///   限时选择                      **本作 v1 未接入**：P0 全库扫描未发现限时选项机制
+    ///                                 （全库 4 处 @choice 无时长参数；Naninovel 标准
+    ///                                 选项不带倒计时），待 P1 探针 / 实机复核。
+    ///
+    /// ★ 本作**一个 Harmony 补丁都不需要**：与 Belfry（需要 Harmony 打断
+    ///   DialogueCommandExecutor）不同，本作是 Naninovel 引擎，台词 / 选项 / 命令
+    ///   全部有公开事件；「拦住游戏推进」用 IInputManager.ProcessInput（见下）。
+    ///   保留 PatchAll 骨架只为后续补丁留位置。
+    ///
+    /// ★ EventSystem.sendNavigationEvents 判定（流水线要求逐作判定）：
+    ///   本作**用**选中态（ChoiceHandlerPanel.FocusAddedButton → EventUtils.Select
+    ///   选中第一个选项按钮，反编译实查），所以**不能**常驻关
+    ///   sendNavigationEvents；只在导航模式接管时由 UiNav 掐 submit 通路
+    ///   （A11yHost.ShouldMuteUnitySubmit）。
+    /// </summary>
+    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.0")]
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "sop.a11y.reader";
+
+        internal static ManualLogSource Log;
+
+        // ==================== 配置项 ====================
+        //
+        // 组名与项名沿用三姊妹作（流水线 §6 P2）：玩家在几个补丁之间切换不用重新学。
+        // 中文说明里写实测数字 —— 本作数字来自 P0 全库扫描（107 剧本 / 3227 行台词 /
+        // 4 处 @choice / 47 处 @waitClick，统计口径见 docs/无障碍可行性验证.md）。
+
+        // ---- 朗读 ----
+        internal static ConfigEntry<bool> CfgReadLines;
+        internal static ConfigEntry<bool> CfgSpeakName;
+        internal static ConfigEntry<bool> CfgReadChoices;
+        internal static ConfigEntry<bool> CfgChoiceHotkeys;
+        internal static ConfigEntry<bool> CfgReadHotspots;
+        internal static ConfigEntry<bool> CfgAnnounceOnSkipStop;
+        internal static ConfigEntry<string> CfgRepeatKey;
+        internal static ConfigEntry<string> CfgSpeechBackend;
+
+        // ---- 界面导航 ----
+        internal static ConfigEntry<bool> CfgMenuNav;
+        internal static ConfigEntry<bool> CfgNavBlockGame;
+        internal static ConfigEntry<bool> CfgSortByPosition;
+        internal static ConfigEntry<bool> CfgVisibleOnly;
+        internal static ConfigEntry<bool> CfgQuitConfirm;
+        internal static ConfigEntry<string> CfgQuitNames;
+        internal static ConfigEntry<string> CfgExcludeNames;
+
+        // ---- 其它 ----
+        internal static ConfigEntry<bool> CfgStartupHint;
+        internal static ConfigEntry<bool> CfgDiagLog;
+
+        private Harmony _harmony;
+
+        private void Awake()
+        {
+            Log = Logger;
+            A11yHost.Log = Logger;
+
+            // ================================================================
+            // 1) 配置项 —— 三组组名固定，项名沿用三姊妹作
+            // ================================================================
+            CfgReadLines = Config.Bind("朗读", "朗读剧情台词", true,
+                "朗读 Naninovel 打印机里的台词。\n" +
+                "本作剧本全库 107 个剧本、3227 行台词（P0 统计）。\n" +
+                "注意：本作剧本里没有配音命令（P0 实查无 PlayVoice），全部台词都要靠朗读。");
+
+            CfgSpeakName = Config.Bind("朗读", "朗读时带上说话人", true,
+                "在台词前加上说话人名字（取自 Naninovel 作者标签）。旁白没有名字，不加前缀。");
+
+            CfgReadChoices = Config.Bind("朗读", "朗读选项", true,
+                "出现选项时把全部选项一次念完并编号。\n" +
+                "本作全库共 4 处选择（P0 统计）：都是 Naninovel 标准选项，灰色未解锁项会标注。");
+
+            CfgChoiceHotkeys = Config.Bind("朗读", "数字键选择选项", true,
+                "用数字键 1-9 选择对应编号的选项；未解锁的会播报「未解锁」。\n" +
+                "锁定的选项不会替你点（无障碍不许扩大可达范围）。");
+
+            CfgReadHotspots = Config.Bind("朗读", "场景热点播报", true,
+                "遇到场景点击热点（@waitClick）时播报「等待场景点击」，并可用数字键 1-9 触发。\n" +
+                "本作全库共 47 处（P0 统计）。鼠标操作完全不受影响。");
+
+            CfgAnnounceOnSkipStop = Config.Bind("朗读", "快进停止时补念当前句", true,
+                "快进停下来时把停在的那一句补念出来。\n" +
+                "快进期间补丁不朗读（否则刷屏），停下来那一刻屏幕上是什么，读屏用户完全不知道 —— 这一项补这个缺口。");
+
+            CfgRepeatKey = Config.Bind("朗读", "重读按键", "Backspace",
+                "重新朗读最近一条台词（有选项时重播选项列表）的按键。填 KeyCode 名称。\n" +
+                "警告：不要填游戏原生占用的键（见 README「游戏原生占用的键」）。");
+
+            CfgSpeechBackend = Config.Bind("朗读", "语音后端", "自动",
+                "用哪个后端朗读。默认「自动」按 Tolk → NVDA → 争渡 → SAPI 挑第一个可用的。\n" +
+                "可以填：自动 / Tolk / NVDA / 争渡 / SAPI。\n" +
+                "钉死的后端不可用时**不会**回退 —— 这是刻意的，用于排查。");
+
+            CfgMenuNav = Config.Bind("界面导航", "菜单键盘导航", true,
+                "让标题菜单 / 存读档 / 设置可以用键盘操作并被朗读。\n" +
+                "  Tab          进入 / 退出导航模式\n" +
+                "  上 / 下      上一项 / 下一项\n" +
+                "  左 / 右      调整滑条\n" +
+                "  回车 / 空格  激活\n" +
+                "  Home / End   第一项 / 最后一项");
+
+            CfgNavBlockGame = Config.Bind("界面导航", "导航时禁用游戏输入", true,
+                "在导航模式期间暂停 Naninovel 的输入（防止空格推进剧情）。\n" +
+                "退出导航模式立即恢复。");
+
+            CfgSortByPosition = Config.Bind("界面导航", "按屏幕位置排序控件", true,
+                "按控件在屏幕上的位置排序（先上后下、同一行先左后右），让「第几项」和画面对得上。\n" +
+                "关掉则改回按渲染层级（兄弟节点序号）排序。");
+
+            CfgVisibleOnly = Config.Bind("界面导航", "只导航看得见的控件", true,
+                "只把画面上真正能看到、能点到的控件纳入导航。\n" +
+                "只有在发现正常按钮被误排除时才需要关掉。");
+
+            CfgQuitConfirm = Config.Bind("界面导航", "退出前二次确认", true,
+                "在导航模式下激活下面列出的控件会先朗读一次确认，再按一次才真的执行；\n" +
+                "按方向键即取消。");
+
+            CfgQuitNames = Config.Bind("界面导航", "退出确认对象名", "",
+                "哪些控件需要二次确认，按 Unity 里的对象名**全等**匹配（不是正则）。\n" +
+                "名字从 probe 的运行时场景树转储里实查。多个名字用逗号分隔；留空则关闭。\n" +
+                "（v0.1.0.0 尚未实机探测，默认关闭。）");
+
+            CfgExcludeNames = Config.Bind("界面导航", "排除的对象名", "",
+                "这些对象**及其整棵子树**里的控件不纳入导航（按祖先链匹配）。\n" +
+                "用途：把画面上的噪音（装饰、社交链接条）从导航里摘掉。\n" +
+                "名字从 probe 的运行时场景树转储里实查。多个名字用逗号分隔；留空则关闭。");
+
+            CfgStartupHint = Config.Bind("其它", "启动时播报", true,
+                "游戏启动后朗读一句「无障碍补丁已加载」和快捷键提示，用来确认读屏通路是通的。");
+
+            CfgDiagLog = Config.Bind("其它", "界面诊断日志", false,
+                "把进入导航模式时扫描到的控件全部写进 LogOutput.log。\n" +
+                "排查完请关掉，否则日志会变得很大。\n" +
+                "注意：日志可能含台词相关对象名，**不要公开**（IP 红线，见 README）。");
+
+            // ================================================================
+            // 2) 契约层 —— 平台层唯一看得见的东西
+            // ================================================================
+            A11yHost.CfgSpeechBackend    = CfgSpeechBackend;
+            A11yHost.CfgDiagLog          = CfgDiagLog;
+            A11yHost.CfgVisibleOnly      = CfgVisibleOnly;
+            A11yHost.CfgSortByPosition   = CfgSortByPosition;
+            A11yHost.CfgExcludeNames     = CfgExcludeNames;
+            A11yHost.CfgQuitConfirm      = CfgQuitConfirm;
+            A11yHost.CfgQuitNames        = CfgQuitNames;
+
+            A11yHost.DiagOn              = CfgDiagLog != null && CfgDiagLog.Value;
+
+            A11yHost.BlockGameAdvance    = () => UiNav.BlockGameAdvance;
+            A11yHost.ShouldMuteUnitySubmit = () => UiNav.ShouldMuteUnitySubmit;
+
+            // 每帧入口：UiNav + 选项轮询。Naninovel 事件挂载见 Update 里的引擎轮询。
+            A11yHost.TickUiNav = () =>
+            {
+                A11yHost.DiagOn = CfgDiagLog != null && CfgDiagLog.Value;  // 允许运行时改配置
+                if (CfgMenuNav != null && CfgMenuNav.Value) UiNav.Update();
+                if (_naniReady) Choices.Update();
+            };
+
+            A11yHost.Validate();
+
+            // ================================================================
+            // 3) 语音后端
+            // ================================================================
+            try
+            {
+                Speech.Init(A11yHost.Log);
+                if (Speech.Current == Speech.Backend.None)
+                    Logger.LogWarning("语音不可用: " + Speech.LastError);
+                else
+                    Logger.LogInfo("语音后端就绪: " + Speech.BackendName);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("语音初始化异常: " + e.Message);
+            }
+
+            // ================================================================
+            // 4) Harmony —— v1 没有补丁点（全部走 Naninovel 公开事件），留骨架
+            // ================================================================
+            _harmony = new Harmony(Guid);
+            try
+            {
+                _harmony.PatchAll(typeof(Patches));
+                Logger.LogInfo("Harmony 补丁已应用（当前为空补丁集）。");
+            }
+            catch (Exception e)
+            {
+                // ★ PatchAll 抛异常时其他补丁仍然生效 —— 必须 LogError 不能吞
+                Logger.LogError("Harmony 补丁失败: " + e);
+            }
+        }
+
+        // ==================== 每帧 ====================
+
+        private bool _naniReady;
+        private bool _updateErrorLogged;
+        private bool _processBlocked;
+        private bool _hintDone;
+        private float _startTime;
+
+        private void Update()
+        {
+            try
+            {
+                // Naninovel 引擎初始化完成后一次性挂事件
+                if (!_naniReady && Naninovel.Engine.Initialized)
+                {
+                    _naniReady = true;
+                    Reader.Attach();
+                    Choices.Attach();
+                    Hotspots.Attach();
+                    _startTime = Time.unscaledTime;
+                }
+
+                if (A11yHost.TickUiNav != null) A11yHost.TickUiNav();
+
+                UpdateInputBlock();
+
+                HandleDigitKeys();
+                HandleRepeatKey();
+                HandleBackendKey();
+                HandleStartupHint();
+            }
+            catch (Exception e)
+            {
+                // 每帧异常不能刷屏：只记一次
+                if (!_updateErrorLogged)
+                {
+                    _updateErrorLogged = true;
+                    Logger.LogError("[Plugin] Update 异常: " + e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 导航模式期间禁用 Naninovel 输入（防空格推进剧情）。
+        /// 恢复时只在「当前仍是 false」才置回 true：如果此时游戏自己正在
+        /// WaitClick（它也会把 ProcessInput 设 false），不要替它打开。
+        /// </summary>
+        private void UpdateInputBlock()
+        {
+            if (!_naniReady) return;
+            bool want = UiNav.Active && (CfgNavBlockGame == null || CfgNavBlockGame.Value);
+            if (want == _processBlocked) return;
+            try
+            {
+                var input = Naninovel.Engine.GetService<Naninovel.IInputManager>();
+                if (want)
+                {
+                    input.ProcessInput = false;
+                    _processBlocked = true;
+                }
+                else
+                {
+                    if (!input.ProcessInput) input.ProcessInput = true;
+                    _processBlocked = false;
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("[Plugin] ProcessInput 控制异常: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// 数字键 1-9：有选项 → 选选项；无选项且在等场景点击 → 触发热点。
+        /// 导航模式下不响应（数字键交给 UiNav / 输入框打字）。
+        /// </summary>
+        private void HandleDigitKeys()
+        {
+            if (!_naniReady || UiNav.Active) return;
+            for (int n = 1; n <= 9; n++)
+            {
+                if (!KeyEdge.DigitPressed(n)) continue;
+                if (Choices.HasChoices) Choices.HandleDigit(n);
+                else Hotspots.HandleDigit(n);
+                return;
+            }
+        }
+
+        private void HandleRepeatKey()
+        {
+            KeyCode k = KeyEdge.Parse(CfgRepeatKey.Value);
+            if (k == KeyCode.None || !KeyEdge.Pressed(k)) return;
+            if (Choices.HasChoices) Choices.RepeatAnnounce();
+            else Reader.Repeat();
+        }
+
+        private void HandleBackendKey()
+        {
+            // F9：循环切换语音后端（三姊妹作统一）
+            if (!KeyEdge.Pressed(KeyCode.F9)) return;
+            Speech.Speak(Speech.CycleAvailable(), true);
+        }
+
+        private void HandleStartupHint()
+        {
+            if (_hintDone || !_naniReady) return;
+            if (!(CfgStartupHint == null || CfgStartupHint.Value)) { _hintDone = true; return; }
+            // 6 秒后播报（等启动画面稳定）
+            if (Time.unscaledTime - _startTime < 6f) return;
+            _hintDone = true;
+            Speech.Speak("无障碍补丁已加载。Tab 进入菜单导航，数字键选择选项，退格键重读上一句。", true);
+        }
+
+        private void OnDestroy()
+        {
+            try { Reader.Detach(); } catch { }
+            try { Choices.Detach(); } catch { }
+            try { Hotspots.Detach(); } catch { }
+            try
+            {
+                if (_processBlocked)
+                {
+                    var input = Naninovel.Engine.GetService<Naninovel.IInputManager>();
+                    if (!input.ProcessInput) input.ProcessInput = true;
+                    _processBlocked = false;
+                }
+            }
+            catch { }
+            try { Speech.Shutdown(); } catch { }
+            try { _harmony?.UnpatchSelf(); } catch { }
+            try { A11yHost.Clear(); } catch { }
+        }
+    }
+
+    // ========================================================================
+    // Harmony 补丁点。v1 为空：本作全部功能走 Naninovel 公开事件 + UiNav 轮询，
+    // 不需要打断游戏方法。后续若有需要（例如限时选择延长倒计时），在这里加：
+    //
+    // [HarmonyPatch(typeof(<本作类型>), nameof(<本作方法>))]
+    // [HarmonyPrefix]
+    // private static void ...（方法名必须来自反编译实查，G2：前缀参数名与运行时一致）
+    //
+    // G1 红线：迭代器方法绝不能用「Prefix 返回 false 跳过」，只能改 ref 参数。
+    // ========================================================================
+    internal static class Patches
+    {
+    }
+}

@@ -43,7 +43,7 @@ namespace SisterOtherParanoiaA11y
     ///   sendNavigationEvents；只在导航模式接管时由 UiNav 掐 submit 通路
     ///   （A11yHost.ShouldMuteUnitySubmit）。
     /// </summary>
-    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.0")]
+    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.1")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "sop.a11y.reader";
@@ -151,10 +151,14 @@ namespace SisterOtherParanoiaA11y
                 "名字从 probe 的运行时场景树转储里实查。多个名字用逗号分隔；留空则关闭。\n" +
                 "（v0.1.0.0 尚未实机探测，默认关闭。）");
 
-            CfgExcludeNames = Config.Bind("界面导航", "排除的对象名", "",
-                "这些对象**及其整棵子树**里的控件不纳入导航（按祖先链匹配）。\n" +
-                "用途：把画面上的噪音（装饰、社交链接条）从导航里摘掉。\n" +
-                "名字从 probe 的运行时场景树转储里实查。多个名字用逗号分隔；留空则关闭。");
+            CfgExcludeNames = Config.Bind("界面导航", "排除的对象名",
+                "Scrollbar,Scrollbar Vertical,Scrollbar Horizontal,SceneAssistantUI,ExternalScriptsUI,ScriptNavigatorUI",
+                "这些对象**及其整棵子树**里的控件不纳入导航（按祖先链匹配，**全等**比较，不是正则）。\n" +
+                "默认排除：滚动条（滚动请用 PageUp / PageDown，滚动条本身只会占位置），\n" +
+                "以及 Naninovel 自带的开发者调试界面（SceneAssistantUI / ExternalScriptsUI / " +
+                "ScriptNavigatorUI）。这些名字实查自 Addressables 里的 UI 预制体清单。\n" +
+                "多个名字用逗号分隔；清空则不过滤。");
+
 
             CfgStartupHint = Config.Bind("其它", "启动时播报", true,
                 "游戏启动后朗读一句「无障碍补丁已加载」和快捷键提示，用来确认读屏通路是通的。");
@@ -179,6 +183,14 @@ namespace SisterOtherParanoiaA11y
 
             A11yHost.BlockGameAdvance    = () => UiNav.BlockGameAdvance;
             A11yHost.ShouldMuteUnitySubmit = () => UiNav.ShouldMuteUnitySubmit;
+
+            // 四个逐作标签钩子（v0.1.0.1 起启用）：不填时界面导航会念对象名
+            // 与类型名（SkipButton、Object1、GrandEnd…），实测反馈「ID/函数名/对象名」。
+            // 表里每一条的依据见 UiNav.Game.cs 的注释与 work/ui_inventory.txt。
+            A11yHost.GameTextIsNoise    = UiNav.GameTextIsNoise;
+            A11yHost.GameLabelOf        = UiNav.GameLabelOf;
+            A11yHost.GameGroupName      = UiNav.GameGroupName;
+            A11yHost.GameGroupPriority  = UiNav.GameGroupPriority;
 
             // 每帧入口：UiNav + 选项轮询。Naninovel 事件挂载见 Update 里的引擎轮询。
             A11yHost.TickUiNav = () =>

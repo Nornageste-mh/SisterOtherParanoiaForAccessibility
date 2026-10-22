@@ -11,6 +11,32 @@
 | 版本 | 状态 | 说明 |
 |---|---|---|
 | 0.1.0.0 | 开发中（**尚未实机复测**） | 首版：台词 / 选项 / 热点 / 界面导航 |
+| 0.1.0.1 | 开发中（**尚未实机复测**） | 修复界面导航朗读英文标识符 / 对象名 |
+
+## 0.1.0.1（开发中）
+
+> 状态：编译通过（0 警告 0 错误）、安装包组装成功；**尚未实机复测**。
+
+### 修复
+
+- **界面导航朗读英文标识符 / 对象名**（用户反馈）：Framework 的 A11yHost 有四个
+  逐作标签钩子（`GameTextIsNoise` / `GameLabelOf` / `GameGroupName` /
+  `GameGroupPriority`），0.1.0.0 一个都没填，L1 只能退回到 `gameObject.name`，
+  于是「SkipButton」「CustomFullPrinter」这类名字被念出来。本版四个钩子全部填实。
+- 别名表**不是猜的**：用 UnityPy 直接读游戏 Addressables 里的 UI 预制体，导出
+  `对象名 | 控件类型 | 静态文字 | 层级路径` 清单（418 行，Button 331 /
+  Scrollbar 23 / TMP_InputField 13 / Slider 13），逐条按用途给中文。
+- 兜底顺序：输入框角色 → 滑条用途 → 平表 → 编号型热点（Object1 / Person2 /
+  mobm1 …）→ 下拉框 → 开发者面板泛称 → **按位置序号**（「关系图节点 2」
+  「人物 1」）。任何一个英文标识符都不会再被念出来；名字本身是日文 / 中文的
+  原样交给 L1，不做替换。
+- 默认排除滚动条与 Naninovel 开发者调试界面（`SceneAssistantUI` /
+  `ExternalScriptsUI` / `ScriptNavigatorUI`），滚动请用 PageUp / PageDown。
+
+### 已知限制
+
+- 非 Button / Toggle / Slider / InputField 的控件（TMP_Dropdown、Scrollbar）
+  L1 会在标签后追加类型名后缀；A11yHost 契约没有改写后缀的钩子，L1 冻结不改。
 
 ## 0.1.0.0（开发中）
 

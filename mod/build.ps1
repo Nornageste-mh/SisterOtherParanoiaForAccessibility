@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 <#
-    可复现构建：下载依赖 → 编译插件 → 组装安装包
+    可复现构建：下载依赖 → 编译插件 → 出口守卫 → 组装安装包
 
     用法：
         cd <本文件所在的 mod 目录>
@@ -22,7 +22,9 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$GameDir = "D:\Steam\steamapps\common\Sister Other Paranoia",
+    # 留空则用 tools\find_gamedir.ps1 解析（-GameDir > SISTER_OTHER_PARANOIA_GAMEDIR
+    # > A11Y_GAMEDIR > Steam 库），不把作者本机路径写死在源码里。
+    [string]$GameDir = "",
     # 依赖版本（如需升级改这里）
     [string]$BepInExVersion = "5.4.23.5",
     [string]$NvdaClientUrl  = "https://download.nvaccess.org/releases/stable/nvda_2026.2_controllerClient.zip",
@@ -31,15 +33,26 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$mod = $PSScriptRoot
-$dl  = Join-Path $mod "dl"
+$mod  = $PSScriptRoot
+$repo = Split-Path -Parent $mod
+$dl   = Join-Path $mod "dl"
 New-Item -ItemType Directory -Force -Path $dl | Out-Null
+
+# 游戏目录：参数 > 环境变量 > Steam 库（tools\find_gamedir.ps1）。
+# 以前这里写死了作者本机的 D:\Steam\...，别人克隆后第一行就炸。
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    $finder = Join-Path $repo "tools\find_gamedir.ps1"
+    if (Test-Path -LiteralPath $finder) {
+        $found = & $finder
+        if ($LASTEXITCODE -eq 0 -and $found) { $GameDir = ($found | Select-Object -Last 1) }
+    }
+}
 
 function Step($msg) { Write-Host "`n>>> $msg" -ForegroundColor Cyan }
 function Ok($msg)   { Write-Host "    $msg" -ForegroundColor Green }
 
 # ------------------------------------------------------------
-Step "1/5  检查游戏目录"
+Step "1/6  检查游戏目录"
 if (-not (Test-Path -LiteralPath (Join-Path $GameDir "SisterOtherParanoia.exe"))) {
     Write-Host "    找不到游戏：$GameDir" -ForegroundColor Red
     Write-Host "    用 -GameDir 参数指定游戏根目录。"
@@ -48,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $GameDir "SisterOtherParanoia.exe"))
 Ok $GameDir
 
 # ------------------------------------------------------------
-Step "2/5  获取 BepInEx $BepInExVersion (win x64)"
+Step "2/6  获取 BepInEx $BepInExVersion (win x64)"
 $bepZip = Join-Path $dl "BepInEx_win_x64_$BepInExVersion.zip"
 $bepDir = Join-Path $mod "bep_dl"
 if (Test-Path -LiteralPath (Join-Path $bepDir "BepInEx\core\BepInEx.dll")) {
@@ -70,7 +83,7 @@ if (Test-Path -LiteralPath (Join-Path $bepDir "BepInEx\core\BepInEx.dll")) {
 }
 
 # ------------------------------------------------------------
-Step "3/5  获取 NVDA Controller Client (x64)"
+Step "3/6  获取 NVDA Controller Client (x64)"
 $nvdaZip = Join-Path $dl "nvda_controllerClient.zip"
 $nvdaDir = Join-Path $mod "nvda_dl"
 $nvdaDll = $null
@@ -99,7 +112,7 @@ if ($nvdaDll) {
 }
 
 # ------------------------------------------------------------
-Step "4/5  编译插件"
+Step "4/6  编译插件"
 
 # 发布前守卫：BepInPlugin 的版本号必须能被解析成版本号。
 # 它不是给人看的显示名 —— 填 "0.5.8a" 这类带字母的写法，BepInEx 会判定
@@ -138,7 +151,36 @@ if (-not (Test-Path -LiteralPath $pluginDll)) { Write-Host "    找不到编译�
 Ok $pluginDll
 
 # ------------------------------------------------------------
-Step "5/5  组装安装包"
+Step "5/6  出口守卫：重读唯一出口 + 平台层无游戏类型依赖"
+# 两道守卫都做成硬失败：出口检查不过就不许出包。
+#   lint_repeat  ：逐作层不许绕过重读缓冲区直接 Speech.Speak（踩过两次的坑）
+#   compile_check：L1 平台层只许依赖引擎与 BepInEx，且静态断言（清单/契约/能力）全过
+$lint = Join-Path $repo "tools\lint_repeat.ps1"
+if (-not (Test-Path -LiteralPath $lint)) {
+    Write-Host "    找不到 $lint" -ForegroundColor Red
+    exit 1
+}
+& $lint -Path $srcDir
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "    lint_repeat 失败：逐作层有绕过重读缓冲区的播报，终止构建。" -ForegroundColor Red
+    exit 1
+}
+Ok "重读缓冲区是唯一出口"
+
+$compileCheck = Join-Path $repo "tools\compile_check.ps1"
+if (-not (Test-Path -LiteralPath $compileCheck)) {
+    Write-Host "    找不到 $compileCheck" -ForegroundColor Red
+    exit 1
+}
+& $compileCheck -GameDir $GameDir -BepInExCore (Join-Path $bepDir "BepInEx\core")
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "    compile_check 失败：L1 有游戏类型依赖或静态断言不过，终止构建。" -ForegroundColor Red
+    exit 1
+}
+Ok "L1 无游戏类型依赖（compile_check）"
+
+# ------------------------------------------------------------
+Step "6/6  组装安装包"
 $pkg = Join-Path $mod "package"
 # 保留自产的说明文件，其余重建
 $keep = @("安装说明.md", "常见问题.md")
@@ -169,6 +211,23 @@ if (Test-Path -LiteralPath $licDir) {
 } else {
     Write-Host "    警告：找不到 licenses\，安装包将缺少第三方许可证" -ForegroundColor Yellow
 }
+
+# 仓库根目录的许可与更新日志：随包分发，安装包自证来源。
+# 更新日志直接取仓库 CHANGELOG.md（单一事实来源），不另写一份。
+$pkgDocs = @(
+    @{ Src = "LICENSE";      Dst = "LICENSE" },
+    @{ Src = "NOTICE.md";    Dst = "NOTICE.md" },
+    @{ Src = "CHANGELOG.md"; Dst = "更新日志.md" }
+)
+foreach ($d in $pkgDocs) {
+    $s = Join-Path $repo $d.Src
+    if (-not (Test-Path -LiteralPath $s)) {
+        Write-Host "    找不到 $s —— 安装包缺少 $($d.Dst)" -ForegroundColor Red
+        exit 1
+    }
+    Copy-Item -LiteralPath $s -Destination (Join-Path $pkg $d.Dst) -Force
+}
+Ok "已附上 LICENSE / NOTICE.md / 更新日志.md（取自仓库根目录）"
 
 $n = (Get-ChildItem $pkg -Recurse -File -Force).Count
 Ok "安装包就绪：$pkg（$n 个文件）"

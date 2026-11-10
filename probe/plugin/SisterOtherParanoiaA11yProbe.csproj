@@ -14,7 +14,24 @@
     <Deterministic>true</Deterministic>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnableSourceLink>false</EnableSourceLink>
+
+    <!-- 游戏安装目录：不再写死作者本机路径。
+         解析顺序：-p:SisterOtherParanoiaGameDir=... > 环境变量
+         SISTER_OTHER_PARANOIA_GAMEDIR > 环境变量 A11Y_GAMEDIR。
+         probe\run_probe.ps1 会先探测（含 Steam 库）再以 -p: 传进来。 -->
+    <SisterOtherParanoiaGameDir Condition="'$(SisterOtherParanoiaGameDir)' == ''">$(SISTER_OTHER_PARANOIA_GAMEDIR)</SisterOtherParanoiaGameDir>
+    <SisterOtherParanoiaGameDir Condition="'$(SisterOtherParanoiaGameDir)' == ''">$(A11Y_GAMEDIR)</SisterOtherParanoiaGameDir>
+    <SisterOtherParanoiaManagedDir Condition="'$(SisterOtherParanoiaManagedDir)' == ''">$(SisterOtherParanoiaGameDir)\SisterOtherParanoia_Data\Managed</SisterOtherParanoiaManagedDir>
   </PropertyGroup>
+
+  <!-- 没给游戏目录 / 目录不对时，先给一句人话，别让 MSBuild 甩一堆 MSB3245。
+       探针必须引用 Assembly-CSharp / Naninovel，这些只在玩家本机游戏目录里。 -->
+  <Target Name="CheckSisterOtherParanoiaGameDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(SisterOtherParanoiaGameDir)' == ''"
+           Text="找不到游戏目录：请传 -p:SisterOtherParanoiaGameDir=&quot;...&quot;，或设置环境变量 SISTER_OTHER_PARANOIA_GAMEDIR / A11Y_GAMEDIR（probe\run_probe.ps1 会自动探测 Steam 库）。" />
+    <Error Condition="'$(SisterOtherParanoiaGameDir)' != '' and !Exists('$(SisterOtherParanoiaManagedDir)\Assembly-CSharp.dll')"
+           Text="游戏目录无效：'$(SisterOtherParanoiaGameDir)' 下找不到 SisterOtherParanoia_Data\Managed\Assembly-CSharp.dll。" />
+  </Target>
 
   <ItemGroup>
     <!-- 探针插件要跟游戏里的 BepInEx 版本对齐：引用 mod\bep_dl（build.ps1 的下载产物，
@@ -31,44 +48,44 @@
 
   <ItemGroup>
     <Reference Include="Assembly-CSharp">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Assembly-CSharp.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\UnityEngine.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.UIModule">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.UI">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Unity.TextMeshPro">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Unity.TextMeshPro.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\Unity.TextMeshPro.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <!-- Naninovel 运行时（探针要检查它的事件 / 接口在运行时在不在） -->
     <Reference Include="Elringus.Naninovel.Runtime">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Elringus.Naninovel.Runtime.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\Elringus.Naninovel.Runtime.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Naninovel.Common">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\Naninovel.Common.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\Naninovel.Common.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UniTask">
-      <HintPath>D:\Steam\steamapps\common\Sister Other Paranoia\SisterOtherParanoia_Data\Managed\UniTask.dll</HintPath>
+      <HintPath>$(SisterOtherParanoiaManagedDir)\UniTask.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

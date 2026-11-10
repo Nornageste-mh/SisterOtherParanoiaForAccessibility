@@ -1,4 +1,9 @@
-﻿$ErrorActionPreference = 'Continue'
+﻿param(
+    # 游戏根目录。留空则用环境变量 SISTER_OTHER_PARANOIA_GAMEDIR / A11Y_GAMEDIR，
+    # 再不行就用 tools\find_gamedir.ps1 探测 Steam 库 —— 不把作者本机路径写死。
+    [string]$GameDir = $env:SISTER_OTHER_PARANOIA_GAMEDIR
+)
+$ErrorActionPreference = 'Continue'
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -9,9 +14,33 @@ public class WinB {
 }
 "@
 
-$G = 'D:\Steam\steamapps\common\Sister Other Paranoia'
+# 解析游戏目录：-GameDir 参数 > 环境变量 > Steam 库（tools\find_gamedir.ps1）。
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    $finder = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\find_gamedir.ps1'
+    if (Test-Path -LiteralPath $finder) {
+        $found = & $finder
+        if ($LASTEXITCODE -eq 0 -and $found) { $GameDir = ($found | Select-Object -Last 1) }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($GameDir) -or -not (Test-Path -LiteralPath (Join-Path $GameDir 'SisterOtherParanoia.exe'))) {
+    Write-Output "找不到游戏目录：用 -GameDir 指定，或设置环境变量 SISTER_OTHER_PARANOIA_GAMEDIR / A11Y_GAMEDIR。"
+    exit 1
+}
+$G = $GameDir.TrimEnd('\')
 # $P = 本脚本所在目录（展开骨架后就是新作的 probe\）
 $P = $PSScriptRoot
+
+# 探针插件没编译过就先编译（它要引用本机游戏 Managed dll，只有本机才能编）。
+$probeDll = "$P\plugin\bin\Release\SisterOtherParanoiaA11yProbe.dll"
+if (-not (Test-Path -LiteralPath $probeDll)) {
+  Write-Output "=== 编译探针插件（需要游戏 Managed dll）==="
+  & dotnet build "$P\plugin\SisterOtherParanoiaA11yProbe.csproj" -c Release -v minimal -p:SisterOtherParanoiaGameDir="$G"
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $probeDll)) {
+    Write-Output "探针插件编译失败，中止"
+    exit 1
+  }
+}
+
 $log = "$G\BepInEx\probe_SisterOtherParanoia.log"
 $beplog = "$G\BepInEx\LogOutput.log"
 $VK_RETURN = 0x0D; $VK_SPACE = 0x20; $VK_ESC = 0x1B
@@ -27,7 +56,7 @@ function Key([byte]$vk, [int]$times, [int]$gapMs) {
 
 Write-Output "=== 部署探针插件 ==="
 New-Item -ItemType Directory -Force -Path "$G\BepInEx\plugins" | Out-Null
-Copy-Item "$P\plugin\bin\Release\SisterOtherParanoiaA11yProbe.dll" "$G\BepInEx\plugins\" -Force
+Copy-Item $probeDll "$G\BepInEx\plugins\" -Force
 Remove-Item $log -ErrorAction SilentlyContinue
 Remove-Item $beplog -ErrorAction SilentlyContinue
 Write-Output "已放入 BepInEx\plugins\"

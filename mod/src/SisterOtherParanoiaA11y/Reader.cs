@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Naninovel;
 
 namespace SisterOtherParanoiaA11y
@@ -75,7 +75,8 @@ namespace SisterOtherParanoiaA11y
 
                 // Append：往同一行追加（本作存在 MaxRevealDelay / SetRevealSpeed
                 // 命令，逐字显示可能拆多段）——累积成整句，重读不会只念半句。
-                if (args.Append) _line += text;
+                bool isAppend = args.Append;
+                if (isAppend) _line += text;
                 else _line = text;
 
                 // 说话人：本作作者标签是普通文字；Label 空则用 Id
@@ -97,7 +98,17 @@ namespace SisterOtherParanoiaA11y
                     return;
                 }
 
-                Repeat.Say(line);
+                if (isAppend)
+                {
+                    // 追加段：只念**新加的部分**，别把前半句再念一遍；
+                    // 整句另记进缓冲区，重读键听到的是完整一句。
+                    Repeat.Say(text, true);
+                    Repeat.Note(line);
+                }
+                else
+                {
+                    Repeat.Say(line);
+                }
             }
             catch (Exception e)
             {

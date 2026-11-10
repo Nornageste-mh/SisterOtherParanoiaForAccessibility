@@ -65,6 +65,18 @@ namespace SisterOtherParanoiaA11y.Tests
             Repeat.Drop("choices");
             Harness.False("重复 Drop 不抛异常，仍无优先项", Repeat.HasPriority);
 
+            Harness.Group("Repeat：选项选中后退回「已选择」");
+            // 复刻 Choices.HandleDigit 的真实顺序：Say(已选择) → Clear() 里的 Drop。
+            // 这一步保证玩家选中后按重读键听到「已选择：X」，而不是已经消失的选项列表。
+            Repeat.Clear();
+            Speech.Reset();
+            Repeat.Say("台词");
+            Repeat.Push("选项：甲、乙", "choices", true);
+            Repeat.Say("已选择：甲", true);
+            Repeat.Drop("choices");
+            Harness.False("选中并清空选项后不再有优先项", Repeat.HasPriority);
+            Harness.Eq("重读回到选中播报", "已选择：甲", Repeat.Current);
+
             Harness.Group("Repeat：Clear 全部清空");
             Repeat.Clear();
             Harness.False("Clear 后无优先项", Repeat.HasPriority);

@@ -63,9 +63,9 @@ pwsh -NoProfile -File tools\e2e\run_e2e.ps1 -Mode restore -RunDir D:\DSHWorkSpac
 8. `story_lines`：剧情推进，台词被朗读（至少 5 句）
 9. `repeat`：按退格重读上一句
 10. `choice`：选项出现后按数字键选中
-11. `hotspot` / `inworld_click` / `hotspot_prompt` / `inworld_prompt`：场景热点与世界物件的播报和点击（出现则记录，不出现不算失败）
+11. `hotspot_prompt` / `hotspot`：场景热点播报与数字键失败提示（探针反射构造 `WaitClick` 直接调模组钩子，必过）；`inworld_click` / `inworld_prompt`：世界物件播报和点击（取决于当前剧情是否出现，出现即验证）
 
-`result.ok` 只要求 1、3、5、6、7、8、10 这些核心项；热点/世界物件取决于当前剧情是否出现，属于「出现即验证」。
+`result.ok` 要求 1–8、10、11 里的必过项（`nav_items` / `repeat` / `choice_click` / `hotspot_prompt` / `hotspot` 在内）；世界物件取决于当前剧情是否出现，属于「出现即验证」。
 
 ## 安全与还原
 

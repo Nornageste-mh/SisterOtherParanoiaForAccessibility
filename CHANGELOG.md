@@ -124,6 +124,8 @@
   才能继续（`@stop` 停住），所以选项播报与数字键选中是**主线必经**而非锦上添花。
   选项面板有 `ChatReply` / `ButtonArea` / `ButtonList` 三种皮肤；另有 `@waitClick` 47 处
   （`Cocoon` 40、`Door` 3、`Dinner` 3、`Bad_Person1..4`）与 `@lockInput` 33 处（2–10 秒屏蔽输入）。
+  剧本里 `MindReadingSideUI`（`mindUI`）与 `HiyakawaFlowCommand`（`hiyakawaFlow`）**各 0 次**，
+  读心输入界面正常流程可能遇不到。
 - **E2E 排障记录**：探针一度全部失败，根因是剧情阶段的「卡住救援」把界面导航打开后没关，
   而 `Plugin.HandleDigitKeys()` 在导航模式下直接跳过数字键；驱动已加 `EnsureNavOff()`
   （探针按数字键前先关导航）与「没听到『已选择』就重按一次」的重试。

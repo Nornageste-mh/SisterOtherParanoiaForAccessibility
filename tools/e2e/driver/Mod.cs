@@ -278,6 +278,60 @@ namespace SopA11yE2E
             var f = t.GetField("_attached", BindingFlags.Static | BindingFlags.NonPublic);
             return f != null && f.GetValue(null) is bool b && b;
         }
+        /// <summary>
+        /// 直接调用模组 Hotspots.OnCommandExecutionStart，验证「等待场景点击」播报链路。
+        /// 反射构造一个 WaitClick 命令实例（TargetIds 用 StringListParameter 的隐式转换），
+        /// 不依赖引擎真的执行 @waitClick。
+        /// </summary>
+        public static bool HotspotHook(string id)
+        {
+            var hs = Type("SisterOtherParanoiaA11y.Hotspots");
+            if (hs == null) return false;
+            var hook = hs.GetMethod("OnCommandExecutionStart", BindingFlags.Static | BindingFlags.NonPublic);
+            if (hook == null) return false;
+            var prm = hook.GetParameters();
+            if (prm.Length != 1) return false;
+            // 形参类型是 Naninovel.Command（抽象），要自己找具体的 WaitClick 类型再实例化。
+            Type waitType = null;
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (waitType != null) break;
+                Type[] types;
+                try { types = asm.GetTypes(); }
+                catch (ReflectionTypeLoadException e) { types = e.Types; }
+                catch { continue; }
+                if (types == null) continue;
+                for (int i = 0; i < types.Length; i++)
+                {
+                    var tt = types[i];
+                    if (tt != null && tt.Name == "WaitClick" && tt.FullName.IndexOf("CustomCommands", StringComparison.Ordinal) >= 0)
+                    {
+                        waitType = tt;
+                        break;
+                    }
+                }
+            }
+            if (waitType == null) waitType = prm[0].ParameterType;
+            try
+            {
+                object wait = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(waitType);
+                var f = waitType.GetField("TargetIds", BindingFlags.Public | BindingFlags.Instance);
+                if (f == null) return false;
+                Type listParamType = f.FieldType;
+                var conv = listParamType.GetMethod("op_Implicit", BindingFlags.Public | BindingFlags.Static,
+                    null, new[] { typeof(List<string>) }, null);
+                if (conv == null) return false;
+                object param = conv.Invoke(null, new object[] { new List<string> { id } });
+                f.SetValue(wait, param);
+                hook.Invoke(null, new[] { wait });
+                return true;
+            }
+            catch (Exception e)
+            {
+                Paths.Log("[E2E] HotspotHook 失败：" + e.Message);
+                return false;
+            }
+        }
     }
 
     /// <summary>Naninovel 引擎入口（反射访问，避免编译期依赖游戏程序集）。</summary>

@@ -88,7 +88,7 @@ pwsh -NoProfile -File tools/e2e/run_e2e.ps1
 语音换成静音日志桩（`nvdaControllerClient.dll` 同名替换，模组以为 NVDA 在跑，实际只写日志）。
 **不调用** `SetForegroundWindow` / `SendInput` / `keybd_event` / `PostMessage`，不抢焦点、不发声；
 跑完按 SHA256 还原游戏目录。覆盖启动提示、菜单导航、退出确认与取消、开始游戏、剧情台词、重读、
-选项播报与数字选择；`-TestBackend` 可额外测 F9（会把语音后端切到本机其它读屏，默认不测）。
+选项播报与数字选择、场景热点播报与数字键失败提示；`-TestBackend` 可额外测 F9（会把语音后端切到本机其它读屏，默认不测）。真实剧情里点中场景热点的成功路径仍未覆盖。
 细节见 `tools/e2e/README.md`。
 ### 目录结构
 

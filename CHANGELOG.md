@@ -106,15 +106,21 @@
   `testIfRunning` 返回 0），模组选中 NVDA 后端，播报文本只写日志文件。
 - **可还原**：跑前备份 11 个文件（两个 nvda 客户端 DLL、模组 DLL、配置、日志、存档目录），
   跑后逐文件 SHA256 校验并删除本次新增的部署文件。
-- **实跑结果**（`20261110-203444` 等运行目录）：`ok=true`，里程碑
-  startup_hint / nav_enter / nav_items / quit_confirm / quit_cancel_ok / quit_cancel /
-  start_game / story_lines / repeat / choice / choice_click 全部为真；
-  语音日志实录到「出现 2 个选项。第 1 项：选项甲。第 2 项：选项乙。按数字键选择。」与
-  「已选择甲。」。更长的两次运行还覆盖到世界物件播报与数字键触发（`inworld_prompt` /
-  `inworld_click`）。
-- **未覆盖**：`@waitClick` 场景热点的播报在 E2E 里没触发（临时脚本注入的 `@waitClick`
-  没有产生「等待场景点击」播报，原因未查清），仍需按 `测试问卷.md` 人工盲测；
-  F9 语音后端切换默认不测（本机装争渡，切过去会真的发声）。
+- **实跑结果**（`20261110-210211` 等运行目录）：`ok=true`，15 个里程碑全为真：
+  first_line / engine_ready / startup_hint / nav_enter / nav_items / quit_confirm /
+  quit_cancel_ok / quit_cancel / start_game / story_lines / repeat / choice /
+  choice_click / hotspot_prompt / hotspot。语音日志实录到
+  「出现 2 个选项。第 1 项：选项甲。第 2 项：选项乙。按数字键选择。」「已选择甲。」
+  「等待场景点击：可用热点 1 个，按 1 到 1 键触发，或用鼠标点击画面。」
+  「热点 e2e_probe 当前不可点。」；更长的两次运行还覆盖到世界物件播报与数字键触发
+  （`inworld_prompt` / `inworld_click`）。
+- **热点探针的做法**：`@waitClick` 的 `id` 是必填参数（Cecil 实查 `[RequiredParameter]`，
+  别名 `id`），临时脚本里不给 id 命令根本不执行；所以探针改为反射构造一个 `WaitClick`
+  命令实例（`FormatterServices.GetUninitializedObject` + `StringListParameter` 隐式转换）
+  直接调用模组 `Hotspots.OnCommandExecutionStart`，验证播报与数字键失败提示。
+  **仍未覆盖**：真实剧情里场景热点被点中的成功路径（`已点击热点 X。`）——需要实机走到
+  对应剧情，按 `测试问卷.md` 人工盲测；F9 语音后端切换默认不测（本机装争渡，
+  切过去会真的发声）。
 ## 0.1.0.1（开发中）
 
 > 状态：编译通过（0 警告 0 错误）、安装包组装成功；**尚未实机复测**。

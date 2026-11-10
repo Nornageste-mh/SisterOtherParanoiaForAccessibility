@@ -74,6 +74,7 @@ namespace SopA11yE2E
         private bool _probeDigitSent;
         private int _probeSpeechAt;
         private float _hotspotAt;
+        private float _hotspotDigitAt;
         private int _stallStep;
         private float _stallAt;
         private int _repeatCheckAt;
@@ -594,20 +595,40 @@ namespace SopA11yE2E
             if (_hotspotAt == 0f)
             {
                 _hotspotAt = Now;
-                bool ok = Mod.PlayTransient("e2e_hotspot", "@waitClick\n@stop\n");
-                Paths.Log("[E2E] 热点探针：注入 @waitClick 临时脚本 " + (ok ? "成功" : "失败"));
+                // WaitClick.TargetIds 是 [RequiredParameter] 且别名 id（Cecil 实查），
+                // 不给 id 命令会解析失败、钩子根本不触发，所以这里给一个探测用的假 id。
+                bool ok = Mod.HotspotHook("e2e_probe");
+                Paths.Log("[E2E] 热点探针：直接调用 Hotspots.OnCommandExecutionStart(假 id) " + (ok ? "成功" : "失败"));
                 return;
             }
 
-            if (Now - _hotspotAt > 2.5f)
+            if (_hotspotDigitAt == 0f)
             {
-                bool prompted = false;
                 for (int i = 0; i < _all.Count; i++)
                 {
-                    if (_all[i] != null && _all[i].Contains("等待场景点击")) { prompted = true; break; }
+                    if (_all[i] != null && _all[i].Contains("等待场景点击")) { Mark("hotspot_prompt"); break; }
                 }
-                if (prompted) Mark("hotspot_prompt");
-                Paths.Log("[E2E] 热点探针结束：播报=" + prompted);
+                if (Ms("hotspot_prompt"))
+                {
+                    _hotspotDigitAt = Now;
+                    VInput.Request(UnityEngine.KeyCode.Alpha1);
+                    Paths.Log("[E2E] 热点探针：按 1 触发假 id 热点");
+                }
+                else if (Now - _hotspotAt > 6f)
+                {
+                    Paths.Log("[E2E] 热点探针结束：没有「等待场景点击」播报");
+                    SetPhase(Phase.Done);
+                }
+                return;
+            }
+
+            if (Now - _hotspotDigitAt > 2f)
+            {
+                for (int i = 0; i < _all.Count; i++)
+                {
+                    if (_all[i] != null && _all[i].Contains("当前不可点")) { Mark("hotspot"); break; }
+                }
+                Paths.Log("[E2E] 热点探针结束：播报=" + Ms("hotspot_prompt") + "，不可点提示=" + Ms("hotspot"));
                 SetPhase(Phase.Done);
             }
         }
@@ -723,8 +744,9 @@ namespace SopA11yE2E
 
         private bool EssentialOk()
         {
-            return Ms("startup_hint") && Ms("nav_enter") && Ms("quit_confirm") &&
-                   Ms("quit_cancel_ok") && Ms("start_game") && Ms("story_lines") && Ms("choice");
+            return Ms("startup_hint") && Ms("nav_enter") && Ms("nav_items") && Ms("quit_confirm") &&
+                   Ms("quit_cancel_ok") && Ms("start_game") && Ms("story_lines") && Ms("repeat") &&
+                   Ms("choice") && Ms("choice_click") && Ms("hotspot_prompt") && Ms("hotspot");
         }
 
         private static string JsonStr(string s)

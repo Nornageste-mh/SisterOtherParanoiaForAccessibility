@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -29,6 +29,7 @@ namespace SopA11yE2E
             NavFindStart,
             Story,
             ChoiceProbe,
+            SingleChoiceProbe,
             HotspotProbe,
             Done,
         }
@@ -72,9 +73,15 @@ namespace SopA11yE2E
         private float _probeAt;
         private float _probeDigitAt;
         private bool _probeDigitSent;
+        private int _probeRetry;
+        private int _singleRetry;
         private int _probeSpeechAt;
         private float _hotspotAt;
         private float _hotspotDigitAt;
+        private float _singleAt;
+        private float _singleDigitAt;
+        private bool _singleDigitSent;
+        private int _singleSpeechAt;
         private int _stallStep;
         private float _stallAt;
         private int _repeatCheckAt;
@@ -124,6 +131,7 @@ namespace SopA11yE2E
                     case Phase.NavFindStart: StepNavFindStart(); break;
                     case Phase.Story: StepStory(); break;
                     case Phase.ChoiceProbe: StepChoiceProbe(); break;
+                    case Phase.SingleChoiceProbe: StepSingleChoiceProbe(); break;
                     case Phase.HotspotProbe: StepHotspotProbe(); break;
                     case Phase.Done: StepDone(); break;
                 }
@@ -534,8 +542,28 @@ namespace SopA11yE2E
         }
 
         /// <summary>
-        /// 选项探针：在真实引擎里注入一段带 @choice 的临时脚本，
-        /// 验证 Choices 的「出现 N 个选项」播报与数字键选择。
+        /// 探针按数字键前必须确认导航模式是关的：Plugin.HandleDigitKeys() 在 UiNav.Active 时
+        /// 会直接跳过数字键，之前剧情阶段的卡住救援可能把导航打开后没有关掉。
+        /// 返回 true 表示可以按数字键；false 表示刚发出关闭组合键，需要等下一帧。
+        /// </summary>
+        private bool EnsureNavOff(string who)
+        {
+            if (!Mod.UiNavActive()) return true;
+            Mod.UiNavToggle();
+            Paths.Log("[E2E] " + who + "：导航模式仍开着，先按组合键关闭");
+            return false;
+        }
+
+        /// <summary>
+        /// 选项探针（对照真实脚本结构）：本作的 @choice 是 Naninovel 的分支命令，
+        /// 每个选项下面缩进的是「选中后播放的段落」，整组后面跟 @stop。
+        /// 这里按 Main/Dokudami/Dokudami3 的真实写法注入两个选项：
+        ///   @choice "…"
+        ///       @wait 0.2
+        ///   @choice "…"
+        ///       @wait 0.2
+        ///   @stop
+        /// 验证 Choices 的「出现 2 个选项」播报与数字键选择。
         /// </summary>
         private void StepChoiceProbe()
         {
@@ -544,34 +572,32 @@ namespace SopA11yE2E
                 _probeAt = Now;
                 _probeSpeechAt = _all.Count;
                 const string text =
-                    "@choice \"选项甲\" goto:.a\n" +
-                    "@choice \"选项乙\" goto:.b\n" +
-                    "@stop\n" +
-                    ".label a\n" +
-                    "已选择甲。\n" +
-                    "@stop\n" +
-                    ".label b\n" +
-                    "已选择乙。\n" +
+                    "@choice \"根っからの悪人に思えない。\\n今なら心を改めてどうにか生きていける。\"\n" +
+                    "    @wait 0.2\n" +
+                    "@choice \"あんなバカヤンキー、因果応報か。\"\n" +
+                    "    @wait 0.2\n" +
                     "@stop\n";
                 bool ok = Mod.PlayTransient("e2e_choice", text);
-                Paths.Log("[E2E] 选项探针：注入临时脚本 " + (ok ? "成功" : "失败"));
+                Paths.Log("[E2E] 选项探针：注入临时脚本（真实两选项结构） " + (ok ? "成功" : "失败"));
                 return;
             }
 
             if (!_probeDigitSent && Mod.ChoicesCount() > 0 && Now - _probeAt > 1.5f)
             {
+                if (!EnsureNavOff("选项探针")) return;
                 _probeDigitSent = true;
                 _probeDigitAt = Now;
                 Mark("choice");
-                VInput.Request(KeyCode.Alpha1);
-                Paths.Log("[E2E] 选项探针：看到 " + Mod.ChoicesCount() + " 个选项，按 1 选择");
+                Paths.Log("[E2E] 选项探针：看到 " + Mod.ChoicesCount() + " 个选项，面板 " +
+                          Mod.ChoiceHandlerInfo() + "，按 2 选择第二项");
+                VInput.Request(KeyCode.Alpha2);
                 return;
             }
 
             if (!_probeDigitSent && Now - _probeAt > 10f)
             {
                 Paths.Log("[E2E] 选项探针：10 秒内没有选项出现，跳过");
-                SetPhase(Phase.HotspotProbe);
+                SetPhase(Phase.SingleChoiceProbe);
                 return;
             }
 
@@ -582,8 +608,77 @@ namespace SopA11yE2E
                 {
                     if (_all[i] != null && _all[i].Contains("已选择")) { selected = true; break; }
                 }
+                if (!selected && _probeRetry < 2)
+                {
+                    if (!EnsureNavOff("选项探针重试")) return;
+                    _probeRetry++;
+                    _probeDigitAt = Now;
+                    VInput.Request(KeyCode.Alpha2);
+                    Paths.Log("[E2E] 选项探针：没听到「已选择」，重按 2（第 " + _probeRetry + " 次）");
+                    return;
+                }
                 if (selected) Mark("choice_click");
                 Paths.Log("[E2E] 选项探针结束：选择播报=" + selected);
+                SetPhase(Phase.SingleChoiceProbe);
+            }
+        }
+
+        /// <summary>
+        /// 单选探针（本作最常见的「诡异选项」）：脚本里只有一个 @choice，
+        /// 选中前剧情停住，玩家必须选中它才能继续（Main/Dokudami/Dokudami4 的写法）。
+        /// 验证模组能播报「出现 1 个选项」并用数字键 1 选中。
+        /// </summary>
+        private void StepSingleChoiceProbe()
+        {
+            if (_singleAt == 0f)
+            {
+                _singleAt = Now;
+                _singleSpeechAt = _all.Count;
+                const string text =
+                    "@choice \"こんな人、知りません。\"\n" +
+                    "    @wait 0.2\n" +
+                    "@stop\n";
+                bool ok = Mod.PlayTransient("e2e_single_choice", text);
+                Paths.Log("[E2E] 单选探针：注入临时脚本（真实单选结构） " + (ok ? "成功" : "失败"));
+                return;
+            }
+
+            if (!_singleDigitSent && Mod.ChoicesCount() > 0 && Now - _singleAt > 1.5f)
+            {
+                if (!EnsureNavOff("单选探针")) return;
+                _singleDigitSent = true;
+                _singleDigitAt = Now;
+                Mark("single_choice");
+                Paths.Log("[E2E] 单选探针：看到 " + Mod.ChoicesCount() + " 个选项，按 1 选中");
+                VInput.Request(KeyCode.Alpha1);
+                return;
+            }
+
+            if (!_singleDigitSent && Now - _singleAt > 10f)
+            {
+                Paths.Log("[E2E] 单选探针：10 秒内没有选项出现，跳过");
+                SetPhase(Phase.HotspotProbe);
+                return;
+            }
+
+            if (_singleDigitSent && Now - _singleDigitAt > 1.2f)
+            {
+                bool selected = false;
+                for (int i = _singleSpeechAt; i < _all.Count; i++)
+                {
+                    if (_all[i] != null && _all[i].Contains("已选择")) { selected = true; break; }
+                }
+                if (!selected && _singleRetry < 2)
+                {
+                    if (!EnsureNavOff("单选探针重试")) return;
+                    _singleRetry++;
+                    _singleDigitAt = Now;
+                    VInput.Request(KeyCode.Alpha1);
+                    Paths.Log("[E2E] 单选探针：没听到「已选择」，重按 1（第 " + _singleRetry + " 次）");
+                    return;
+                }
+                if (selected) Mark("single_choice_click");
+                Paths.Log("[E2E] 单选探针结束：选择播报=" + selected);
                 SetPhase(Phase.HotspotProbe);
             }
         }
@@ -610,6 +705,7 @@ namespace SopA11yE2E
                 }
                 if (Ms("hotspot_prompt"))
                 {
+                    if (!EnsureNavOff("热点探针")) return;
                     _hotspotDigitAt = Now;
                     VInput.Request(UnityEngine.KeyCode.Alpha1);
                     Paths.Log("[E2E] 热点探针：按 1 触发假 id 热点");
@@ -746,7 +842,8 @@ namespace SopA11yE2E
         {
             return Ms("startup_hint") && Ms("nav_enter") && Ms("nav_items") && Ms("quit_confirm") &&
                    Ms("quit_cancel_ok") && Ms("start_game") && Ms("story_lines") && Ms("repeat") &&
-                   Ms("choice") && Ms("choice_click") && Ms("hotspot_prompt") && Ms("hotspot");
+                   Ms("choice") && Ms("choice_click") && Ms("single_choice") && Ms("single_choice_click") &&
+                   Ms("hotspot_prompt") && Ms("hotspot");
         }
 
         private static string JsonStr(string s)

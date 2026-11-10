@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -226,6 +226,63 @@ namespace SopA11yE2E
                 catch (Exception ex) { return "err:" + ex.GetType().Name; }
             }
             return "confirm=" + One("CfgQuitConfirm") + "; names=" + One("CfgQuitNames") + "; host=" + (host == null ? "missing" : "ok");
+        }
+
+        /// <summary>
+        /// 选项面板快照：默认 handler id、当前 actor 的 GameObject 名与面板名。
+        /// 本作的 @choice 面板有三种预制体（ChatReply / ButtonArea / ButtonList），
+        /// 记录实际用的是哪一种，供文档与盲测对照。
+        /// </summary>
+        public static string ChoiceHandlerInfo()
+        {
+            try
+            {
+                var mgrType = FindType("Naninovel.IChoiceHandlerManager");
+                object mgr = mgrType == null ? null : Nano.Service(mgrType);
+                if (mgr == null) return "manager=null";
+
+                string def = "?";
+                var cfgP = mgr.GetType().GetProperty("Configuration");
+                object cfg = cfgP == null ? null : cfgP.GetValue(mgr);
+                var idP = cfg == null ? null : cfg.GetType().GetProperty("DefaultHandlerId");
+                if (idP != null) def = Convert.ToString(idP.GetValue(cfg));
+
+                string actors = "";
+                // Actors 是 IActorManager 接口成员（可能是显式实现），具体类型上 GetProperty 拿不到，
+                // 这里沿接口链找。
+                System.Reflection.PropertyInfo actorsP = null;
+                var mgrT = mgr.GetType();
+                actorsP = mgrT.GetProperty("Actors", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                if (actorsP == null)
+                {
+                    foreach (var it in mgrT.GetInterfaces())
+                    {
+                        actorsP = it.GetProperty("Actors", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                        if (actorsP != null) break;
+                    }
+                }
+                var list = actorsP == null ? null : actorsP.GetValue(mgr) as System.Collections.IEnumerable;
+                if (list != null)
+                {
+                    foreach (var a in list)
+                    {
+                        if (a == null) continue;
+                        var gp = a.GetType().GetProperty("GameObject");
+                        var go = gp == null ? null : gp.GetValue(a) as UnityEngine.GameObject;
+                        string panel = "";
+                        var hp = a.GetType().GetProperty("HandlerPanel");
+                        if (hp != null)
+                        {
+                            var pc = hp.GetValue(a) as UnityEngine.Component;
+                            if (pc != null) panel = pc.gameObject.name;
+                        }
+                        actors += (actors.Length > 0 ? "|" : "") +
+                                  (go == null ? "?" : go.name) + "/" + panel;
+                    }
+                }
+                return "default=" + def + "; actors=" + actors;
+            }
+            catch (Exception e) { return "err:" + e.GetType().Name; }
         }
 
         /// <summary>注入一段临时 Naninovel 脚本并播放（用于在真实引擎里触发选项等场景）。</summary>

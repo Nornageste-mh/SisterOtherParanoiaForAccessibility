@@ -106,14 +106,27 @@
   `testIfRunning` 返回 0），模组选中 NVDA 后端，播报文本只写日志文件。
 - **可还原**：跑前备份 11 个文件（两个 nvda 客户端 DLL、模组 DLL、配置、日志、存档目录），
   跑后逐文件 SHA256 校验并删除本次新增的部署文件。
-- **实跑结果**（`20261110-210211` 等运行目录）：`ok=true`，15 个里程碑全为真：
+- **实跑结果**（最新 `20261111-074820` 运行目录）：`ok=true`，17 个里程碑全为真：
   first_line / engine_ready / startup_hint / nav_enter / nav_items / quit_confirm /
   quit_cancel_ok / quit_cancel / start_game / story_lines / repeat / choice /
-  choice_click / hotspot_prompt / hotspot。语音日志实录到
-  「出现 2 个选项。第 1 项：选项甲。第 2 项：选项乙。按数字键选择。」「已选择甲。」
+  choice_click / single_choice / single_choice_click / hotspot_prompt / hotspot。
+  语音日志实录到真实剧本的选项「出现 1 个选项。第 1 项：根っからの悪人に思えない。
+  今なら心を改めてどうにか生きていける。。按数字键选择。」，随后探针注入第二项后
+  变成「出现 2 个选项……」，按 `2` 播报「已选择：あんなバカヤンキー、因果応報か。」；
+  单选探针按 `1` 播报「已选择：こんな人、知りません。」；热点探针播报
   「等待场景点击：可用热点 1 个，按 1 到 1 键触发，或用鼠标点击画面。」
   「热点 e2e_probe 当前不可点。」；更长的两次运行还覆盖到世界物件播报与数字键触发
   （`inworld_prompt` / `inworld_click`）。
+- **本作选项机制（P0 全库实查，107 个剧本 / 75 种命令）**：全库**没有传统 `@choice`
+  多选项列表**，只有 4 处 `Naninovel.Commands.AddChoice`（别名 `choice`）——
+  `Main/Dokudami/Dokudami3` 两处（唯一的二选一）、`Main/Dokudami/Dokudami4` 一处单选、
+  `Main/Igusa/Igusa4` 一处单选。选项是「漂在画面上的一句台词」，多数只有一个、必须选中
+  才能继续（`@stop` 停住），所以选项播报与数字键选中是**主线必经**而非锦上添花。
+  选项面板有 `ChatReply` / `ButtonArea` / `ButtonList` 三种皮肤；另有 `@waitClick` 47 处
+  （`Cocoon` 40、`Door` 3、`Dinner` 3、`Bad_Person1..4`）与 `@lockInput` 33 处（2–10 秒屏蔽输入）。
+- **E2E 排障记录**：探针一度全部失败，根因是剧情阶段的「卡住救援」把界面导航打开后没关，
+  而 `Plugin.HandleDigitKeys()` 在导航模式下直接跳过数字键；驱动已加 `EnsureNavOff()`
+  （探针按数字键前先关导航）与「没听到『已选择』就重按一次」的重试。
 - **热点探针的做法**：`@waitClick` 的 `id` 是必填参数（Cecil 实查 `[RequiredParameter]`，
   别名 `id`），临时脚本里不给 id 命令根本不执行；所以探针改为反射构造一个 `WaitClick`
   命令实例（`FormatterServices.GetUninitializedObject` + `StringListParameter` 隐式转换）

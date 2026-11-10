@@ -141,8 +141,10 @@ namespace SisterOtherParanoiaA11y
             CfgNavKey = Config.Bind("界面导航", "导航模式开关键", "Ctrl+Alt+Shift+R",
                 "进入 / 退出菜单导航模式的按键。写法：单键写 KeyCode 名（如 F9），组合键用 +\n" +
                 "连接，修饰键写 Alt / Ctrl / Shift（如 Ctrl+Alt+R）。\n" +
-                "**本作必须用组合键**：游戏自己大量占用 Tab（Naninovel 默认 UI 键位 +\n" +
-                "本作自定义界面切换），单独一个 Tab 会两边互相抢，玩家想切界面时会误开关导航。\n" +
+                "**强烈建议用组合键**：游戏自己大量占用 Tab（Naninovel 默认 UI 键位 +\n" +
+                "本作自定义界面切换），单独一个 Tab 会两边互相抢，玩家想切界面时会误开关导航；\n" +
+                "单键还可能和游戏按键或 F9（切换语音后端）撞车。程序对单键只写一条警告日志，\n" +
+                "不阻止（确实想用单键，冲突就得自己扛）。\n" +
                 "留空 = 停用这个开关（此时无法按键进入导航模式；退出导航按同一组合键）。");
 
             CfgNavBlockGame = Config.Bind("界面导航", "导航时禁用游戏输入", true,
@@ -224,6 +226,24 @@ namespace SisterOtherParanoiaA11y
                 string spec = CfgNavKey != null ? CfgNavKey.Value : "";
                 return Hotkey.Down(spec);
             };
+
+            // 单键导航开关键只警告、不阻止：Hotkey.Parse 本来就接受单键，文档建议组合键
+            // 但玩家可能有自己的理由。警告写进 LogOutput.log，排查「按 F9 导航和切后端
+            // 一起触发」这类怪现象时能直接看到根因。
+            try
+            {
+                string navSpec = CfgNavKey != null ? CfgNavKey.Value : "";
+                Hotkey.Spec navProbe;
+                if (!string.IsNullOrWhiteSpace(navSpec)
+                    && Hotkey.Parse(navSpec, out navProbe, out _)
+                    && !navProbe.Alt && !navProbe.Ctrl && !navProbe.Shift)
+                {
+                    Logger.LogWarning("导航开关键「" + navSpec.Trim() + "」是单键，"
+                        + "可能与游戏按键或 F9（切换语音后端）冲突；建议改成组合键，"
+                        + "例如 Ctrl+Alt+Shift+R。");
+                }
+            }
+            catch (Exception) { }
 
             // 每帧入口：UiNav + 选项轮询。Naninovel 事件挂载见 Update 里的引擎轮询。
             A11yHost.TickUiNav = () =>

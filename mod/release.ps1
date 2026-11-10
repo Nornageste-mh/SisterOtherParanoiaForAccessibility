@@ -18,6 +18,9 @@
          禁止 interop/unity-libs 等游戏本体 dll 混进包（BepInEx core dll 必须保留）；
       3) zip 结构自检：条目分隔符必须是 '/'，且关键条目（LICENSE/NOTICE.md/更新日志.md 等）齐全。
 
+    另外：dist\ 里如果还留着旧版本的 zip，会打印醒目警告（上传时容易传错文件）。
+    默认**不删**旧包；确认不要了再加 -PurgeOld 让脚本清掉其他版本。
+
     安装包里**不含安装程序**：补丁是 BepInEx 运行时挂载的，不修改游戏文件，
     安装就是「把 package\ 里的东西拷进游戏根目录」，手写说明足够。
 
@@ -28,7 +31,11 @@
 param(
     # 留空则用 tools\find_gamedir.ps1 解析（-GameDir > SISTER_OTHER_PARANOIA_GAMEDIR
     # > A11Y_GAMEDIR > Steam 库），不把作者本机路径写死在源码里。
-    [string]$GameDir = ""
+    [string]$GameDir = "",
+    # 打完后删掉 dist\ 里其他版本的 zip。默认不删：旧包可能还要重发或留档，
+    # 脚本不该替人决定。审计提示过「dist 里躺着 0.1.0.0/0.1.0.1，上传时可能传错」，
+    # 所以平时只警告，明确要清理时才传这个开关。
+    [switch]$PurgeOld
 )
 
 $ErrorActionPreference = "Stop"
@@ -212,6 +219,28 @@ foreach ($n in $zipNeed) {
 
 Ok $zip
 Ok ("{0} MB, {1} 个条目" -f [Math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1), $total)
+
+# ---- dist\ 旧包卫生：别让上传 Release 的人抓错文件 ----
+# 旧版本 zip 不随版本库走，但会一直躺在 dist\ 里。审计时 dist\ 同时有
+# 0.1.0.0 / 0.1.0.1 / 0.1.0.2 三个包，肉眼很容易传错。
+$zipItem = Get-Item -LiteralPath $zip
+$stale = @(Get-ChildItem -LiteralPath $out -Filter "*.zip" -File |
+           Where-Object { $_.FullName -ne $zipItem.FullName })
+if ($stale.Count -gt 0) {
+    Write-Host "    警告：dist\ 里还有 $($stale.Count) 个旧包，上传 Release 时确认别传错：" -ForegroundColor Yellow
+    foreach ($s in $stale) {
+        Write-Host ("      - {0}（{1:yyyy-MM-dd HH:mm}，{2:N2} MB）" -f
+                    $s.Name, $s.LastWriteTime, ($s.Length / 1MB)) -ForegroundColor Yellow
+    }
+    if ($PurgeOld) {
+        foreach ($s in $stale) {
+            Remove-Item -LiteralPath $s.FullName -Force
+            Write-Host ("      已删除 " + $s.Name) -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "      （确实不要旧包了，加 -PurgeOld 重跑可清掉）" -ForegroundColor Yellow
+    }
+}
 
 # ------------------------------------------------------------
 Step "5/5  完成"

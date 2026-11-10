@@ -1569,6 +1569,23 @@ namespace SisterOtherParanoiaA11y
                 return;
             }
 
+            // ---- 退出确认：除了「再按一次确认键」以外，任何按键都算取消 ----
+            // 确认提示语承诺「按别的键取消」（ArmQuitConfirm）。旧实现只在换项、
+            // 8 秒超时、退出导航时清确认，按 F9 或字母键并不会取消 —— 玩家以为
+            // 已经取消了，再按回车就真的把游戏关掉。这里补上承诺的行为。
+            //
+            // 位置说明：必须放在上面确认键分支的 return 之后，否则武装确认的
+            // 那一次回车会被自己当成「别的键」立刻取消掉。
+            // 静默取消、不额外播报：方向键随后会播报新项，F9 会播报后端，
+            // 再插一句只会把它们打断。
+            if (_pendingQuit != null)
+            {
+                bool anyKey = false;
+                try { anyKey = Input.anyKeyDown; }
+                catch (Exception) { }
+                if (anyKey) ClearQuitConfirm();
+            }
+
             if (!_active) return;
 
             if (KeyEdge.Pressed(KeyCode.UpArrow))

@@ -226,6 +226,21 @@ foreach ($d in $pkgDocs) {
         exit 1
     }
     Copy-Item -LiteralPath $s -Destination (Join-Path $pkg $d.Dst) -Force
+
+    # NOTICE.md 里的第三方许可清单在仓库内是 mod\licenses\，随包后变成包根
+    # 下的 licenses\。原样复制会让包内那份的 Markdown 链接指向不存在的
+    # mod/licenses/...（审计实测：解压后 Test-Path 为 False）。这里只改写给
+    # 安装包看的那一份，仓库里的原文件保持 GitHub 上可见的路径。
+    if ($d.Dst -eq "NOTICE.md") {
+        $dstPath = Join-Path $pkg $d.Dst
+        $txt = [System.IO.File]::ReadAllText($dstPath, [System.Text.Encoding]::UTF8)
+        $txt = $txt.Replace('](mod/licenses/', '](licenses/')
+        # 链接的显示文字也带着 mod/ 前缀，包内读者会照着去找不存在的目录
+        $txt = $txt.Replace('[`mod/licenses/THIRD-PARTY-NOTICES.txt`]',
+                            '[`licenses/THIRD-PARTY-NOTICES.txt`]')
+        [System.IO.File]::WriteAllText($dstPath, $txt, (New-Object System.Text.UTF8Encoding($false)))
+        Ok "包内 NOTICE.md 的许可链接已改写为 licenses/（包根相对路径）"
+    }
 }
 Ok "已附上 LICENSE / NOTICE.md / 更新日志.md（取自仓库根目录）"
 

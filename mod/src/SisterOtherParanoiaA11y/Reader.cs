@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Naninovel;
 
 namespace SisterOtherParanoiaA11y
@@ -22,6 +22,10 @@ namespace SisterOtherParanoiaA11y
     /// 配音：本作剧本 75 个命令类里**没有 PlayVoice 命令**（P0 全量扫描实查），
     /// 因此 v1 全部台词都朗读，不存在「无配音行」的判定问题。
     /// 若实机发现有配音（走别的机制），再回来加 HasVoice 判定。
+    ///
+    /// ★ 朗读与重读**全部走 L1 的 Repeat（重读缓冲区）**，本文件不许直接 Speech.Speak：
+    ///   逐作层自己另存一份「最近一句」就会让重读键念不到选项/热点/物件
+    ///   （《钟塔》0.1.0.1、《妹控计划》0.1.0.0 踩的是同一个坑）。
     /// </summary>
     internal static class Reader
     {
@@ -30,9 +34,10 @@ namespace SisterOtherParanoiaA11y
         private static bool _attached;
         private static bool _skipping;
 
-        // 重读缓冲：最近一次完整台词（speaker 前缀不进缓冲，Repeat 时再拼）
-        private static string _buffer = "";
-        private static string _lastSpeaker = "";
+        // 当前行正文：Append 时累积成整句（重读不会只念半句）。
+        // 说话人前缀按配置在播报时拼，不存进缓冲，改配置后立刻生效。
+        private static string _line = "";
+        private static string _speaker = "";
 
         public static void Attach()
         {
@@ -69,24 +74,30 @@ namespace SisterOtherParanoiaA11y
                 if (!TextProc.ShouldRead(text)) return;
 
                 // Append：往同一行追加（本作存在 MaxRevealDelay / SetRevealSpeed
-                // 命令，逐字显示可能拆多段）——追加进缓冲，避免重读只念半句。
-                if (args.Append) _buffer += text;
-                else _buffer = text;
+                // 命令，逐字显示可能拆多段）——累积成整句，重读不会只念半句。
+                if (args.Append) _line += text;
+                else _line = text;
 
                 // 说话人：本作作者标签是普通文字；Label 空则用 Id
-                _lastSpeaker = "";
+                _speaker = "";
                 if (args.Message.Author.HasValue)
                 {
                     var a = args.Message.Author.Value;
                     string label = a.Label;
-                    _lastSpeaker = TextProc.Speaker(string.IsNullOrWhiteSpace(label) ? a.Id : label);
+                    _speaker = TextProc.Speaker(string.IsNullOrWhiteSpace(label) ? a.Id : label);
                 }
 
-                // 快进期间不念（否则刷屏），停快进时由 OnSkip(false) 补念
-                if (_skipping) return;
+                string line = Compose();
 
-                if (Plugin.CfgReadLines != null && !Plugin.CfgReadLines.Value) return;
-                Say(_lastSpeaker, text);
+                // 快进期间只记不念（否则刷屏），停快进时由 OnSkip(false) 补念。
+                // 关掉「朗读剧情台词」时同理：不自动念，但必须能被重读键翻回来。
+                if (_skipping || !ReadLinesEnabled())
+                {
+                    Repeat.Note(line);
+                    return;
+                }
+
+                Repeat.Say(line);
             }
             catch (Exception e)
             {
@@ -100,28 +111,25 @@ namespace SisterOtherParanoiaA11y
             if (skipping) return;
             // 快进停下：补念停在的那一句（屏幕上是什么，读屏用户完全不知道）
             bool announce = Plugin.CfgAnnounceOnSkipStop == null || Plugin.CfgAnnounceOnSkipStop.Value;
-            if (announce && !string.IsNullOrEmpty(_buffer)
-                && (Plugin.CfgReadLines == null || Plugin.CfgReadLines.Value))
-            {
-                Say(_lastSpeaker, _buffer);
-            }
+            if (!announce || string.IsNullOrEmpty(_line) || !ReadLinesEnabled()) return;
+            Repeat.Say(Compose());
         }
 
-        private static void Say(string speaker, string text)
+        /// <summary>
+        /// 按「朗读时带上说话人」配置拼前缀。旁白没有作者，不加前缀。
+        /// v0.1.0.2 之前这里是无条件拼接，配置项等于死配置（审计发现）。
+        /// </summary>
+        private static string Compose()
         {
-            if (string.IsNullOrEmpty(text)) return;
-            Speech.Speak(speaker.Length > 0 ? speaker + "：" + text : text, true);
+            if (string.IsNullOrEmpty(_line)) return "";
+            bool withName = Plugin.CfgSpeakName == null || Plugin.CfgSpeakName.Value;
+            if (!withName || string.IsNullOrEmpty(_speaker)) return _line;
+            return _speaker + "：" + _line;
         }
 
-        /// <summary>Backspace：重读最近一条台词。</summary>
-        public static void Repeat()
+        private static bool ReadLinesEnabled()
         {
-            if (string.IsNullOrEmpty(_buffer))
-            {
-                Speech.Speak("没有可以重读的内容。", true);
-                return;
-            }
-            Say(_lastSpeaker, _buffer);
+            return Plugin.CfgReadLines == null || Plugin.CfgReadLines.Value;
         }
     }
 }

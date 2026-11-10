@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -272,6 +272,7 @@ namespace SisterOtherParanoiaA11y
         private bool _naniReady;
         private bool _updateErrorLogged;
         private bool _processBlocked;
+        private bool _processBeforeBlock;   // 进入导航阻塞前游戏自己的 ProcessInput 值
         private bool _hintDone;
         private float _startTime;
 
@@ -312,8 +313,8 @@ namespace SisterOtherParanoiaA11y
 
         /// <summary>
         /// 导航模式期间禁用 Naninovel 输入（防空格推进剧情）。
-        /// 恢复时只在「当前仍是 false」才置回 true：如果此时游戏自己正在
-        /// WaitClick（它也会把 ProcessInput 设 false），不要替它打开。
+        /// 进入时记下游戏自己的 ProcessInput 值，退出时**原样恢复**：
+        /// 若进入前游戏已设为 false（WaitClick 等），恢复 false，绝不替游戏打开输入。
         /// </summary>
         private void UpdateInputBlock()
         {
@@ -325,12 +326,15 @@ namespace SisterOtherParanoiaA11y
                 var input = Naninovel.Engine.GetService<Naninovel.IInputManager>();
                 if (want)
                 {
+                    if (!_processBlocked) _processBeforeBlock = input.ProcessInput;
                     input.ProcessInput = false;
                     _processBlocked = true;
                 }
                 else
                 {
-                    if (!input.ProcessInput) input.ProcessInput = true;
+                    // 原样恢复进入前的值：进入前游戏自己就是 false（WaitClick 等），
+                    // 就还它 false —— 旧代码无条件置 true，会替游戏把输入打开。
+                    if (!input.ProcessInput) input.ProcessInput = _processBeforeBlock;
                     _processBlocked = false;
                 }
             }
@@ -361,15 +365,16 @@ namespace SisterOtherParanoiaA11y
         {
             KeyCode k = KeyEdge.Parse(CfgRepeatKey.Value);
             if (k == KeyCode.None || !KeyEdge.Pressed(k)) return;
-            if (Choices.HasChoices) Choices.RepeatAnnounce();
-            else Reader.Repeat();
+            // 统一走 L1 重读缓冲区：有选项时先念选项，选项消失后自动退回台词。
+            // 逐作层不再分别问 Reader / Choices（那样选项、热点、物件播报都重读不到）。
+            Repeat.Again();
         }
 
         private void HandleBackendKey()
         {
             // F9：循环切换语音后端（三姊妹作统一）
             if (!KeyEdge.Pressed(KeyCode.F9)) return;
-            Speech.Speak(Speech.CycleAvailable(), true);
+            Repeat.Say(Speech.CycleAvailable(), true);
         }
 
         private void HandleStartupHint()
@@ -379,9 +384,23 @@ namespace SisterOtherParanoiaA11y
             // 6 秒后播报（等启动画面稳定）
             if (Time.unscaledTime - _startTime < 6f) return;
             _hintDone = true;
-            string navKey = CfgNavKey != null ? CfgNavKey.Value : "";
-            if (string.IsNullOrWhiteSpace(navKey)) navKey = "导航开关键（同配置项）";
-            Speech.Speak("无障碍补丁已加载。" + navKey + " 进入菜单导航，数字键选择选项，退格键重读上一句。", true);
+            string navKey = CfgNavKey != null ? CfgNavKey.Value.Trim() : "";
+            bool menuNav = CfgMenuNav == null || CfgMenuNav.Value;
+            bool choiceHotkeys = CfgChoiceHotkeys == null || CfgChoiceHotkeys.Value;
+            string repeatKey = CfgRepeatKey != null ? CfgRepeatKey.Value.Trim() : "";
+            Hotkey.Spec _;
+            string _why;
+            bool repeatValid = Hotkey.Parse(repeatKey, out _, out _why);
+
+            // 提示语跟着玩家真实配置走：重读键是配置项（默认 Backspace），
+            // 数字键选择与菜单导航都能被关掉 —— 写死「退格键」会念错（审计发现）。
+            string hint = "无障碍补丁已加载。";
+            bool hasClause = false;
+            if (menuNav && navKey.Length > 0) { hint += navKey + " 进入菜单导航"; hasClause = true; }
+            if (choiceHotkeys) { hint += hasClause ? "，数字键选择选项" : "数字键选择选项"; hasClause = true; }
+            if (repeatValid) { hint += hasClause ? "，" + repeatKey + " 重读当前内容" : repeatKey + " 重读当前内容"; }
+            hint += "。";
+            Repeat.Say(hint, true);
         }
 
         private void OnDestroy()
@@ -394,7 +413,7 @@ namespace SisterOtherParanoiaA11y
                 if (_processBlocked)
                 {
                     var input = Naninovel.Engine.GetService<Naninovel.IInputManager>();
-                    if (!input.ProcessInput) input.ProcessInput = true;
+                    if (!input.ProcessInput) input.ProcessInput = _processBeforeBlock;
                     _processBlocked = false;
                 }
             }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using Naninovel;
@@ -34,11 +34,14 @@ namespace SisterOtherParanoiaA11y
             public UnityEngine.UI.Button Button;   // 面板兜底路径用（Actor 为空时）
         }
 
+        // 选项在重读缓冲区里的临时优先项标签：Push / Drop 必须成对，
+        // 选项消失后重读要退回台词（Repeat 的三条规则之二）。
+        private const string ChoicesTag = "choices";
+
         private static IChoiceHandlerManager _mgr;
         private static bool _attached;
         private static readonly List<Item> _items = new List<Item>();
         private static readonly List<Item> _scratch = new List<Item>();
-        private static string _lastAnnounce = "";
 
         public static bool HasChoices { get { return _items.Count > 0; } }
 
@@ -96,19 +99,37 @@ namespace SisterOtherParanoiaA11y
             if (SameAsCache()) return;
             _items.Clear();
             _items.AddRange(_scratch);
-            if (_items.Count == 0) { _lastAnnounce = ""; return; }
+            if (_items.Count == 0)
+            {
+                // 选项消失：撤掉临时优先项，重读退回最近一条台词（不能念已经不存在的选项）
+                Repeat.Drop(ChoicesTag);
+                return;
+            }
 
-            if (Plugin.CfgReadChoices != null && !Plugin.CfgReadChoices.Value) return;
-            _lastAnnounce = BuildAnnouncement();
-            Speech.Speak(_lastAnnounce, true);
+            string announcement = BuildAnnouncement();
+            if (Plugin.CfgReadChoices == null || Plugin.CfgReadChoices.Value)
+            {
+                // 进缓冲区 + 播报，并在重读时优先于台词
+                Repeat.Push(announcement, ChoicesTag, true);
+            }
+            else
+            {
+                // 关掉「朗读选项」时不自动念，但仍进缓冲区 —— 玩家按重读键必须还能听到
+                Repeat.Note(announcement);
+            }
         }
 
         private static bool SameAsCache()
         {
             if (_items.Count != _scratch.Count) return false;
             for (int i = 0; i < _items.Count; i++)
-                if (_items[i].Id != _scratch[i].Id || _items[i].Locked != _scratch[i].Locked)
+            {
+                // 文本也要比：同一批 Id 换了文案（本地化切换 / 动态 Summary）时必须重播
+                if (_items[i].Id != _scratch[i].Id
+                    || _items[i].Locked != _scratch[i].Locked
+                    || _items[i].Text != _scratch[i].Text)
                     return false;
+            }
             return true;
         }
 
@@ -187,16 +208,16 @@ namespace SisterOtherParanoiaA11y
             if (Plugin.CfgChoiceHotkeys != null && !Plugin.CfgChoiceHotkeys.Value) return;
             if (n < 1 || n > 9 || n > _items.Count)
             {
-                Speech.Speak("没有第 " + n + " 项。", true);
+                Repeat.Say("没有第 " + n + " 项。", true);
                 return;
             }
             Item item = _items[n - 1];
             if (item.Locked)
             {
-                Speech.Speak("第 " + n + " 项未解锁。", true);
+                Repeat.Say("第 " + n + " 项未解锁。", true);
                 return;
             }
-            Speech.Speak("已选择：" + item.Text, true);
+            Repeat.Say("已选择：" + item.Text, true);
             try
             {
                 if (item.Actor != null) item.Actor.HandleChoice(item.Id);
@@ -209,21 +230,17 @@ namespace SisterOtherParanoiaA11y
             Clear();
         }
 
-        /// <summary>Backspace：重播最近一次选项列表的完整播报。</summary>
-        public static void RepeatAnnounce()
-        {
-            if (string.IsNullOrEmpty(_lastAnnounce))
-            {
-                Speech.Speak("当前没有选项。", true);
-                return;
-            }
-            Speech.Speak(_lastAnnounce, true);
-        }
+        // 重读统一走 L1 的 Repeat.Again()：选项挂在缓冲区优先项上时自然先念选项，
+        // 选项消失（Drop）后自动退回台词。逐作层不再自己保存「上次播报」。
 
+        /// <summary>
+        /// 清空当前选项列表并撤掉重读优先项。
+        /// 选中之后调用：先播「已选择」，再撤优先项 —— 重读会退回刚播的那句「已选择」。
+        /// </summary>
         public static void Clear()
         {
             _items.Clear();
-            _lastAnnounce = "";
+            Repeat.Drop(ChoicesTag);
         }
 
         public static void Detach()

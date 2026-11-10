@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Naninovel;
@@ -83,7 +83,7 @@ namespace SisterOtherParanoiaA11y
                 if (Plugin.CfgReadHotspots != null && !Plugin.CfgReadHotspots.Value) return;
 
                 int max = Math.Min(_pendingIds.Count, 9);
-                Speech.Speak("等待场景点击：可用热点 " + _pendingIds.Count + " 个，按 1 到 " + max + " 键触发，"
+                Repeat.Say("等待场景点击：可用热点 " + _pendingIds.Count + " 个，按 1 到 " + max + " 键触发，"
                     + "或用鼠标点击画面。", true);
             }
             catch (Exception e)
@@ -107,11 +107,11 @@ namespace SisterOtherParanoiaA11y
             {
                 // 单击即推进 WaitClick，其余 id 不再等待
                 _pendingIds.Clear();
-                Speech.Speak("已点击热点 " + id + "。", true);
+                Repeat.Say("已点击热点 " + id + "。", true);
             }
             else
             {
-                Speech.Speak("热点 " + id + " 当前不可点。", true);
+                Repeat.Say("热点 " + id + " 当前不可点。", true);
             }
             return true;
         }

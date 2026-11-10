@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -82,13 +82,13 @@ namespace SisterOtherParanoiaA11y
 
             if (!e.Ready)
             {
-                Speech.Speak("第 " + n + " 项" + (string.IsNullOrEmpty(e.Blocked) ? "现在不能点" : e.Blocked) + "。", true);
+                Repeat.Say("第 " + n + " 项" + (string.IsNullOrEmpty(e.Blocked) ? "现在不能点" : e.Blocked) + "。", true);
                 return true;
             }
 
             bool ok = Activate(e);
-            Speech.Speak(ok ? "已点击第 " + n + " 项：" + e.Label + "。"
-                            : "第 " + n + " 项没能点下去。", true);
+            Repeat.Say(ok ? "已点击第 " + n + " 项：" + e.Label + "。"
+                          : "第 " + n + " 项没能点下去。", true);
             _entries.Clear();          // 点完立刻失效，等下次轮询重建
             _announced = "";
             _nextPoll = 0f;
@@ -148,7 +148,7 @@ namespace SisterOtherParanoiaA11y
                 if (!_entries[i].Ready) sb.Append(_entries[i].Hover ? "（悬停型）" : "（现在还不能点）");
             }
             sb.Append("。按数字键选择。");
-            Speech.Speak(sb.ToString(), true);
+            Repeat.Say(sb.ToString(), true);
         }
 
         private static string Fingerprint()

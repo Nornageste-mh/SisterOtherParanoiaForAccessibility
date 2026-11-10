@@ -1,0 +1,33 @@
+name: verify
+
+# 无头验证：不启动游戏、不启动 NVDA、不抢焦点。
+# 这里只跑不需要游戏 dll 的检查；游戏内实机验收见 测试问卷.md（人工盲测）。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  headless:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 版本一致性（四处 + 构建产物）
+        shell: pwsh
+        run: ./tools/check_version.ps1
+
+      - name: 重读缓冲区唯一出口（静态断言）
+        shell: pwsh
+        run: ./tools/lint_repeat.ps1 -Path mod/src
+
+      - name: 无头单元测试（TextProc / Repeat / Hotkey）
+        shell: pwsh
+        run: dotnet run --project tests/SisterOtherParanoiaA11y.Tests/SisterOtherParanoiaA11y.Tests.csproj -c Release
+
+      # 注意：mod 构建与 tools/compile_check.ps1 需要本机安装游戏的 Managed dll，
+      # CI 无游戏资产，故只在有游戏的开发机上跑（见 mod/build.ps1 与 README「验证」一节）。

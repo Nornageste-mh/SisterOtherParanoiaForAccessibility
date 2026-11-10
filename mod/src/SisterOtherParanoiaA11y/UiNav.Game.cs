@@ -15,7 +15,7 @@ namespace SisterOtherParanoiaA11y
     //   对象名，念出 SkipButton / Object1 / GrandEnd 这类标识符 —— 实测反馈
     //   「导航控件朗读 ID / 函数名 / 对象名」，非常影响可用性。
     //
-    // 【依据来源】work/ui_inventory.txt：用 UnityPy 直接读 Addressables bundle
+    // 【依据来源】开发者本地 UI 调查清单（UnityPy 直接读 Addressables bundle，产物不入库）
     //   里 UI 预制体的 GameObject 层级与静态 TMP 文字（331 个 Button、13 个
     //   InputField、13 个 Slider、23 个 Scrollbar），不是猜的。凡是本文件里
     //   写了中文的对象名，都能在那份清单里查到同名对象。
@@ -61,7 +61,7 @@ namespace SisterOtherParanoiaA11y
         // --------------------------------------------------------------------
         // 三、对象名 → 中文（平表；只看名字就能定的放这里）
         //
-        // 依据：work/ui_inventory.txt 逐行实查。左侧一律是清单里的真实对象名。
+        // 依据：开发者本地 UI 调查清单逐行实查（产物不入库）。左侧一律是清单里的真实对象名。
         // --------------------------------------------------------------------
         private static readonly Dictionary<string, string> FlatLabels =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -170,7 +170,7 @@ namespace SisterOtherParanoiaA11y
         // --------------------------------------------------------------------
         // 四、面板组名（GameGroupName）：Canvas 根对象名 → 中文
         //
-        // 依据：work/ui_inventory.txt 每个 bundle 的根对象名（CustomFullPrinter /
+        // 依据：开发者本地 UI 调查清单里每个 bundle 的根对象名（CustomFullPrinter /
         //   Dialogue / Fullscreen / Wide / Chat / RashomonPrinter … 都是对话框
         //   预制体变体，功能完全相同），以及 TitleUI / SaveLoadUI / SettingsUI 等。
         // --------------------------------------------------------------------

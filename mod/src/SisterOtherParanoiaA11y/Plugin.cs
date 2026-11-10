@@ -54,7 +54,7 @@ namespace SisterOtherParanoiaA11y
         //
         // 组名与项名沿用三姊妹作（流水线 §6 P2）：玩家在几个补丁之间切换不用重新学。
         // 中文说明里写实测数字 —— 本作数字来自 P0 全库扫描（107 剧本 / 3227 行台词 /
-        // 4 处 @choice / 47 处 @waitClick，统计口径见 docs/无障碍可行性验证.md）。
+        // 4 处 @choice / 47 处 @waitClick，统计口径见仓库根 无障碍可行性验证.md）。
 
         // ---- 朗读 ----
         internal static ConfigEntry<bool> CfgReadLines;
@@ -143,7 +143,7 @@ namespace SisterOtherParanoiaA11y
                 "连接，修饰键写 Alt / Ctrl / Shift（如 Ctrl+Alt+R）。\n" +
                 "**本作必须用组合键**：游戏自己大量占用 Tab（Naninovel 默认 UI 键位 +\n" +
                 "本作自定义界面切换），单独一个 Tab 会两边互相抢，玩家想切界面时会误开关导航。\n" +
-                "留空 = 停用这个开关（导航仍可用 Esc 退出）。");
+                "留空 = 停用这个开关（此时无法按键进入导航模式；退出导航按同一组合键）。");
 
             CfgNavBlockGame = Config.Bind("界面导航", "导航时禁用游戏输入", true,
                 "在导航模式期间暂停 Naninovel 的输入（防止空格推进剧情）。\n" +
@@ -180,8 +180,8 @@ namespace SisterOtherParanoiaA11y
                 "    ExternalScriptsUI）与取色器（ColorPicker / ColorField）；\n" +
                 "  · 调试界面里的各种字段控件（变量输入、数值字段、下拉、开关等）——\n" +
                 "    它们平时是隐藏的，露出来也只会让读屏用户在「第几项」里数到一堆没用的东西。\n" +
-                "名字全部实查自 Addressables 里的 UI 预制体清单（60 个根面板，见\n" +
-                "work/ui_inventory.txt），不是猜的。多个名字用逗号分隔；清空则不过滤。");
+                "名字全部实查自 Addressables 里的 UI 预制体清单（60 个根面板；调查清单是\n" +
+                "开发者本地产物，不入库），不是猜的。多个名字用逗号分隔；清空则不过滤。");
 
 
             CfgStartupHint = Config.Bind("其它", "启动时播报", true,
@@ -210,7 +210,7 @@ namespace SisterOtherParanoiaA11y
 
             // 四个逐作标签钩子（v0.1.0.2 起启用）：不填时界面导航会念对象名
             // 与类型名（SkipButton、Object1、GrandEnd…），实测反馈「ID/函数名/对象名」。
-            // 表里每一条的依据见 UiNav.Game.cs 的注释与 work/ui_inventory.txt。
+            // 表里每一条的依据见 UiNav.Game.cs 的注释与开发者本地调查清单（不入库）。
             A11yHost.GameTextIsNoise    = UiNav.GameTextIsNoise;
             A11yHost.GameLabelOf        = UiNav.GameLabelOf;
             A11yHost.GameGroupName      = UiNav.GameGroupName;

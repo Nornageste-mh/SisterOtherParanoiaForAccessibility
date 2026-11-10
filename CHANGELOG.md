@@ -12,22 +12,20 @@
 |---|---|---|
 | 0.1.0.0 | 开发中（**尚未实机复测**） | 首版：台词 / 选项 / 热点 / 界面导航 |
 | 0.1.0.1 | 开发中（**尚未实机复测**） | 修复界面导航朗读英文标识符 / 对象名 |
-| 0.1.0.2 | 开发中（**已实机验证部分项**） | 修三条实机反馈：导航开关键改 Ctrl+Alt+Shift+R、世界物件播报、开发者面板排除 |
+| 0.1.0.2 | 开发中（已完成构建 + 无头单元测试 + 静态自检，**尚未实机复测**） | 修三条实机反馈：导航开关键改 Ctrl+Alt+Shift+R、世界物件播报、开发者面板排除 |
 
 ## 0.1.0.2（开发中）
 
-### 修复（依据用户第一次实机验证反馈，m00796）
+### 修复（依据用户第一次实机试跑反馈）
 
-1. **导航开关键与游戏热键冲突** —— 平台层原来写死 Tab（UiNav.cs:1498，上游 Framework
+1. **导航开关键与游戏热键冲突** —— 平台层原来写死 Tab（上游 Framework
    与四个姊妹作全都如此），本作游戏自己也占用 Tab 切界面，两边互相抢。
    契约层新增「只增不改」的钩子 A11yHost.GameNavTogglePressed（不填 = 退回 Tab，上游行为
    逐字节不变），本作填成读配置项，默认 **Ctrl+Alt+Shift+R**（Hotkey.cs 的组合键解析）。
    启动提示里的按键也会跟着配置项念出来。
 2. **剧情中动态出现的可点物件察觉不到** —— 新增 InWorld.cs：每 0.6 秒扫一遍场景里的
-   
-ysec.UI.WorldScriptTriggerButton（世界脚本触发器）、Projects.Background.StarClickHandler
-   （星星）、
-ysec.UI.WorldHoverTrigger（悬停触发器），按**屏幕位置**排序后最多播报 9 项
+   `nysec.UI.WorldScriptTriggerButton`（世界脚本触发器）、`Projects.Background.StarClickHandler`
+   （星星）、`nysec.UI.WorldHoverTrigger`（悬停触发器），按**屏幕位置**排序后最多播报 9 项
    「画面上有 N 个可以点击的地方：1 …」，数字键直接触发。触发走游戏自己的入口
    （反射调私有 OnMouseDown / TryFireEnter），**不模拟鼠标、不 SendInput**；
    复刻了游戏的门禁（clicked 已点过 / spawnGateOpen 出现动画未完成 /
@@ -40,7 +38,7 @@ ysec.UI.WorldHoverTrigger（悬停触发器），按**屏幕位置**排序后最
    Naninovel 开发者界面（SceneAssistantUI / ScriptNavigatorUI / ExternalScriptsUI /
    ColorPicker / ColorField）、以及调试界面里的字段控件（变量输入、数值字段、下拉、
    开关、脚本字段、列表、PlayScriptButton 等）。名字全部实查自 Addressables 的 UI 预制体
-   清单（work/ui_inventory.txt，60 个根面板），不是猜的。
+   清单（开发者本地调查产物，不入库），不是猜的。
 
 ### 新增配置项
 
@@ -49,9 +47,35 @@ ysec.UI.WorldHoverTrigger（悬停触发器），按**屏幕位置**排序后最
 
 ### 诚实记录
 
-- 三条修复都是**离线实现 + 编译通过**，尚未在游戏里跑过；动态物件扫描的范围
-  （只覆盖上面三类组件）也需要实机确认有没有漏掉的形态。
+- 三条修复都是**离线实现 + 构建通过 + 无头单元测试通过**。用户第一次试跑反馈针对的是
+  改动前的构建；改完之后**尚未再进游戏复测**，动态物件扫描的范围（只覆盖上面三类组件）
+  也需要实机确认有没有漏掉的形态。
 - 热点 / 世界物件的数字键与选项共用 1-9，优先级：选项 → @waitClick 热点 → 世界物件。
+
+### 同版本修正（未升号）
+
+> 0.1.0.2 构建与测试收尾阶段完成的修复，不单独升版本号；仍未实机复测。
+
+- **新增无头单元测试工程** `tests/SisterOtherParanoiaA11y.Tests`（net8.0 控制台）：
+  链接真实的 `TextProc.cs` / `Repeat.cs` / `Hotkey.cs`，Unity 与语音用桩替代，
+  覆盖文本清洗、重读缓冲区、组合键解析。`dotnet run --project
+  tests/SisterOtherParanoiaA11y.Tests/SisterOtherParanoiaA11y.Tests.csproj -c Release`，
+  退出码 0 = 全过、1 = 有失败。它**不覆盖** UiNav / Reader / Choices / Hotspots /
+  InWorld 的时序与真实发声，那部分仍由 `测试问卷.md` 承载。
+- **重读缓冲区统一**：台词、选项、场景热点、世界物件播报全部经 L1 `Repeat` 缓冲区；
+  重读键统一调 `Repeat.Again()`（有选项时先念选项，选项消失后退回台词）；
+  「朗读时带上说话人」配置真正生效（`Reader.Compose` 按配置拼前缀，旁白无前缀）；
+  `Append` 追加段只念新增部分，整句仍记入缓冲区供重读。
+- **输入阻塞恢复修复**：导航模式结束 / 异常退出时，`IInputManager.ProcessInput`
+  按进入前的原值恢复，不覆盖游戏自己关闭的状态。
+- **静态守卫与发布包完整性**：`tools/lint_repeat.ps1` 检查重读播报只从 `Repeat`
+  一个出口走（`compile_check.ps1` 会调用它）；`tools/compile_check.ps1` 静态检查
+  L1 八文件清单与「L1 不直接引用 `Plugin.`」，并用**不引用 `Assembly-CSharp` 的
+  临时工程编译通过**来证明 L1 无游戏类型依赖；`tools/check_version.ps1` 校验
+  csproj 与 `BepInPlugin` 版本一致；`tools/verify.ps1` 把版本 / 重读 / 无头单测
+  串成一条命令（`-GameDir` 时追加编译与 L1 自检）；`mod/release.ps1` 做发布红线
+  自检（禁开发文件、校验 zip 条目分隔符 `/`、必含 `LICENSE` / `NOTICE.md` / 更新日志）。
+
 ## 0.1.0.1（开发中）
 
 > 状态：编译通过（0 警告 0 错误）、安装包组装成功；**尚未实机复测**。
@@ -63,7 +87,7 @@ ysec.UI.WorldHoverTrigger（悬停触发器），按**屏幕位置**排序后最
   `GameGroupPriority`），0.1.0.0 一个都没填，L1 只能退回到 `gameObject.name`，
   于是「SkipButton」「CustomFullPrinter」这类名字被念出来。本版四个钩子全部填实。
 - 别名表**不是猜的**：用 UnityPy 直接读游戏 Addressables 里的 UI 预制体，导出
-  `对象名 | 控件类型 | 静态文字 | 层级路径` 清单（418 行，Button 331 /
+  `对象名 | 控件类型 | 静态文字 | 层级路径` 清单（Button 331 /
   Scrollbar 23 / TMP_InputField 13 / Slider 13），逐条按用途给中文。
 - 兜底顺序：输入框角色 → 滑条用途 → 平表 → 编号型热点（Object1 / Person2 /
   mobm1 …）→ 下拉框 → 开发者面板泛称 → **按位置序号**（「关系图节点 2」
@@ -80,7 +104,7 @@ ysec.UI.WorldHoverTrigger（悬停触发器），按**屏幕位置**排序后最
 ## 0.1.0.0（开发中）
 
 > 状态：编译通过（0 警告 0 错误）、安装包组装成功；**尚未在装有 NVDA 的实机上
-> 完成测试问卷**（尤其第 8 节回归：关掉补丁游戏行为不变）。发布前必须补测。
+> 完成测试问卷**（尤其第 13 节回归：关掉补丁游戏行为不变）。发布前必须补测。
 
 ### 新增
 
@@ -110,4 +134,5 @@ ysec.UI.WorldHoverTrigger（悬停触发器），按**屏幕位置**排序后最
 
 - 全部功能均为「反编译实查 + 旧模组实机经验」推导，**尚未实机复测**。
 - 限时选择：P0 未发现本作有限时选项机制，待实机复核（若存在，只允许拉长）。
-- 游戏原生占用键表、UiNav 别名表 / 退出确认名 / 排除名：待 P1 探针转储后填。
+- 游戏原生占用键表、退出确认对象名：待实机转储 / 实机确认后补全。
+  （UiNav 别名表已在 0.1.0.1 从 Addressables UI 预制体填实，不再是待办。）

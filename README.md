@@ -14,10 +14,10 @@
 - **世界物件播报 + 数字键触发**（v0.1.0.2）：剧情里出现的可点物件（`WorldScriptTriggerButton` 世界脚本触发器、星星、`WorldHoverTrigger` 悬停触发器）会按屏幕位置排好序播报「画面上有 N 个可以点击的地方」，数字键直接触发；触发走游戏自己的 `OnMouseDown` / `TryFireEnter` 入口，不模拟鼠标。
 - **界面导航**：`Ctrl+Alt+Shift+R` 进出导航模式（**不用 Tab**：本作 Tab 被游戏自己的界面切换占用，会互相抢），标题菜单 / 存读档 / 设置等所有 uGUI Selectable 可用键盘操作并被朗读。
 - **快进补念**：快进停下时把停在的那一句补念出来。
-- **重读**：`Backspace` 重读最近一条台词；有选项时重播选项列表。
-- **语音后端**：`F9` 循环切换 Tolk → NVDA → 争渡 → SAPI。
+- **重读**：`Backspace` 重读上一次播报。台词 / 选项列表 / 场景热点 / 世界物件四类内容都进同一条重读缓冲区：有选项时先念选项，选项消失后自动退回台词；台词重读带说话人前缀（旁白无前缀）。
+- **语音后端**：`F9` 循环切换 Tolk → NVDA → 争渡 → SAPI（也可在配置里钉死某一个后端）。
 
-### 明确不做（v0.1.0.0）
+### 明确不做
 
 - **限时选择延长**：P0 全库扫描未发现限时选项机制（全库 4 处 `@choice` 都是标准选项），待实机复核；本补丁不会取消任何倒计时（红线：无障碍不许扩大可达范围）。
 - **对话历史界面**：旧版（NVDA 插件方案）有，重做版暂未提供。
@@ -33,20 +33,21 @@
 | 快捷键 | 功能 |
 |---|---|
 | `1`-`9` | 选择对应编号的选项；等待场景点击时触发对应热点；画面上有可点物件时触发对应物件 |
-| `Backspace` | 重读最近一条台词（有选项时重播选项列表） |
+| `Backspace` | 重读上一次播报（台词 / 选项 / 场景热点 / 世界物件） |
 | `F9` | 循环切换语音后端 |
-| `Ctrl+Alt+Shift+R` | 进入 / 退出界面导航模式（可在配置项「导航模式开关键」里改，**必须用组合键**） |
+| `Ctrl+Alt+Shift+R` | 进入 / 退出界面导航模式（可在配置项「导航模式开关键」里改，**必须用组合键**；留空 = 停用这个开关） |
 | `↑` `↓` | 上一项 / 下一项 |
 | `←` `→` | 调整滑条 |
+| `PageUp` / `PageDown` | 导航模式下切换面板组（只有一组时播报「只有一个面板组」） |
 | `回车` / `空格` | 导航模式下激活控件；否则交给游戏推进剧情 |
 | `Home` / `End` | 第一项 / 最后一项 |
 
-**游戏原生占用的键**：Naninovel 默认以空格 / 回车 / 鼠标左键推进剧情、Ctrl 快进（本作实机值**尚未实机确认**，待 P1 探针复核后补全本表）。重读键默认 `Backspace`，游戏原生未见占用。
+重读键本身也可在配置里改。**游戏原生占用的键**：Naninovel 默认以空格 / 回车 / 鼠标左键推进剧情、Ctrl 快进（本作实机值**尚未实机确认**，待 P1 探针复核后补全本表）。重读键默认 `Backspace`，游戏原生未见占用；换键前请先看这一行。
 
 ## 已知问题 / 注意事项
 
-- **尚未实机复测**：v0.1.0.1 代码已完成并通过编译构建，但**还没有在装有 NVDA 的实机上跑过完整测试问卷**（见 `测试问卷.md`）。发布前必须补上第 8 节（关掉补丁游戏行为不变）。
-- 界面导航的控件标签：v0.1.0.0 会念游戏里的英文对象名（「SkipButton」这类），v0.1.0.1 已修复——四个逐作钩子填实，别名表来自 Addressables 里 UI 预制体的静态清单（`对象名 | 控件类型 | 静态文字 | 路径`），没收录的一律按「位置 + 序号」兜底，不会再念标识符。仍存在的限制：TMP_Dropdown / Scrollbar 这类控件 L1 会在标签后追加类型名后缀（契约层没有改写后缀的钩子，L1 冻结不改）。
+- **尚未实机复测**：0.1.0.2 已完成构建 + 无头单元测试 + 静态自检，但**还没有在装有读屏的实机上跑过完整测试问卷**（见仓库根 `测试问卷.md`）。发布前必须补测，尤其回归一节（关掉补丁时游戏本身行为不变）。
+- 界面导航的控件标签：四个逐作钩子（`GameTextIsNoise` / `GameLabelOf` / `GameGroupName` / `GameGroupPriority`）已全部填实；`UiNav.Game.cs` 现有 74 条对象名→中文、38 条面板组名、24 条组排序权重（合计约 136 条），没收录的一律按「位置 + 序号」兜底，不会再念标识符。清单来自开发者对 Addressables UI 预制体的本地调查（产物不入库）。仍存在的限制：TMP_Dropdown / Scrollbar 这类控件 L1 会在标签后追加类型名后缀（契约层没有改写后缀的钩子，L1 冻结不改）。
 - 选项朗读是**轮询**实现（Naninovel 没有选项变化事件，每帧对比去重）：理论上最快一帧内播报，实机表现待验证。
 - 导航模式期间会暂停 Naninovel 输入（防空格误推进）；若恰好此时场景在等 `@waitClick`，退出导航模式后游戏输入立即恢复，不影响点击。
 - 场景热点数字键触发与选项数字键共用 `1`-`9`：二者同时存在时**选项优先**（实际脚本中两者不会同时出现，`@waitClick` 不出现在选项等待期）。
@@ -60,21 +61,43 @@ cd mod
 
 依赖（脚本自动下载）：BepInEx 5.4.23.5、NVDA Controller Client（x64）。
 
+### 测试
+
+```powershell
+dotnet run --project tests/SisterOtherParanoiaA11y.Tests/SisterOtherParanoiaA11y.Tests.csproj -c Release
+```
+
+无头单元测试（net8.0 控制台工程）直接链接真实的 `TextProc.cs` / `Repeat.cs` / `Hotkey.cs`，覆盖文本清洗、重读缓冲区与按键解析；Unity / 语音用桩替代。**不覆盖** UiNav / Reader / Choices / Hotspots / InWorld 的时序与真实发声，那些只能靠实机测试问卷。退出码 0 = 全过，1 = 有失败。
+
+一键静态验证：
+
+```powershell
+pwsh -NoProfile -File tools/verify.ps1
+```
+
+不启动游戏、不启动 NVDA、不发声，跑版本一致性（csproj / `BepInPlugin` / CHANGELOG）、重读缓冲区唯一出口（`lint_repeat.ps1`）与上面的无头单元测试；加上 `-GameDir "<游戏目录>"` 再追加 mod 编译与 L1 平台层自检（`compile_check.ps1`，用不引用 `Assembly-CSharp` 的临时工程编译证明平台层无游戏类型依赖）。
+
 ### 目录结构
 
 ```
 mod/
-  src/SisterOtherParanoiaA11y/   插件源码（平台层 8 个文件整份来自 Framework，不改）
-    Plugin.cs                    逐作入口：配置、契约填充、Naninovel 引擎轮询挂载
-    Reader.cs                    台词朗读（ITextPrinterManager.OnPrintStarted）
+  src/SisterOtherParanoiaA11y/
+    A11yHost.cs                  L2 契约层：平台层唯一允许引用的宿主，逐作只填值
+    Plugin.cs                    逐作入口：配置、契约填充、引擎轮询挂载、数字键 / 重读 / F9 分发
+    Reader.cs                    台词朗读（ITextPrinterManager.OnPrintStarted；说话人前缀按配置）
     Choices.cs                   选项轮询 + 数字键选择（IChoiceHandlerActor.HandleChoice）
     Hotspots.cs                  场景热点点击（@waitClick 钩子 + 反射 ClickAdvanceTarget）
+    InWorld.cs                   世界物件播报 + 数字键触发（WorldScriptTriggerButton / 星星 / WorldHoverTrigger）
     TextProc.cs                  文本清洗（ruby 注音、字面 \n、全角空格）
-    UiNav.Game.cs                界面导航的逐作区（别名表，当前为空，待探针）
+    UiNav.Game.cs                界面导航逐作区：四个标签钩子 + 约 136 条别名 / 组名 / 组权重
+    UiNav.cs                     L1 平台层：通用导航引擎（来自 Framework，不改）
+    Speech.cs / Nvda.cs / Sapi.cs / Zdsr.cs     L1 平台层：语音后端（来自 Framework，不改）
+    KeyEdge.cs / Hotkey.cs / Repeat.cs          L1 平台层：按键边沿 / 组合键解析、重读缓冲区（来自 Framework，不改）
   build.ps1                      可复现构建脚本
   package/                       安装包产物（build.ps1 生成）
 probe/                           P1 探针插件（场景树转储，不随安装包分发）
 tools/                           构建 / 提交前守卫脚本
+tests/                           无头单元测试（net8.0 控制台工程）
 docs/无障碍补丁流水线.md          流程规范（来自 Framework）
 ```
 
@@ -87,6 +110,8 @@ docs/无障碍补丁流水线.md          流程规范（来自 Framework）
 | 选项轮询 / 播报 | `Naninovel.IChoiceHandlerManager.Actors` 每帧轮询（旧模组 1.2.0 实机验证过的通路） |
 | 数字键选选项 | `Naninovel.IChoiceHandlerActor.HandleChoice(id)`（面板按钮点击的同一条通路） |
 | 场景热点 | `IScriptPlayer.OnCommandExecutionStart`（`command is CustomCommands.WaitClick`）+ 反射 `nysec.UI.ClickAdvanceTarget.registry` / `clickedThisFrame`（字段名反编译实查） |
+| 世界物件播报 / 触发 | 无挂载点：InWorld 每 0.6 秒扫描 `WorldScriptTriggerButton` / `StarClickHandler` / `WorldHoverTrigger`；数字键触发时反射私有 `OnMouseDown` / `TryFireEnter` |
+| 重读 | 无挂载点：台词 / 选项 / 场景热点 / 世界物件播报统一进 L1 `Repeat` 缓冲区，重读键调 `Repeat.Again()` |
 | 界面导航 | 无挂载点：UiNav 每帧扫描 uGUI `Selectable` |
 | 导航时暂停游戏输入 | `Naninovel.IInputManager.ProcessInput = false`（只在导航模式期间） |
 
@@ -108,15 +133,15 @@ docs/无障碍补丁流水线.md          流程规范（来自 Framework）
    ilspycmd -p -o out "<游戏>\SisterOtherParanoia_Data\Managed\Assembly-CSharp.dll"
    ilspycmd -p -o out2 "<游戏>\SisterOtherParanoia_Data\Managed\Elringus.Naninovel.Runtime.dll"
    ```
-2. 剧本统计：UnityPy 扫 `StreamingAssets\aa\StandaloneWindows64\*.bundle`，找 MonoBehaviour 里 path/textMap 结构（脚本样本形状见 `docs/无障碍可行性验证.md`）。
+2. 剧本统计：UnityPy 扫 `StreamingAssets\aa\StandaloneWindows64\*.bundle`，找 MonoBehaviour 里 path/textMap 结构（统计口径与脚本样本形状见仓库根的 [`无障碍可行性验证.md`](无障碍可行性验证.md)）。
 3. 运行时场景树：装上本仓库的 P1 探针（`probe\`），进游戏后查看 `%TEMP%\` 下的转储。
 
 ## 合规说明
 
 - 本仓库**不含**任何游戏资源、剧本原文、反编译产物（IP 红线）。
 - 仅支持正版玩家；补丁不修改游戏文件。
-- 第三方二进制的许可证全文在安装包 `licenses\`（BepInEx=MIT、NVDA Controller Client=LGPL-2.1 等），来源与版本见 `THIRD-PARTY-NOTICES.txt`。
+- 第三方二进制的许可证全文在仓库 `mod/licenses/`（安装包内为 `licenses/`）；组件清单、来源与版本见 `mod/licenses/THIRD-PARTY-NOTICES.txt`（包内同名文件）。其中 BepInEx 5 为 MIT、NVDA Controller Client 为 LGPL-2.1。
 
 ## 许可
 
-代码以 MIT 许可发布；详见仓库 LICENSE 与 `THIRD-PARTY-NOTICES.txt`。
+代码以 MIT 许可发布；详见仓库 `LICENSE`、`NOTICE.md`，以及 `mod/licenses/THIRD-PARTY-NOTICES.txt`。

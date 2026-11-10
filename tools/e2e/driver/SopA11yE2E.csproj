@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ======================================================================
+       实机 E2E 驱动插件（仅测试用，不进发布包）
+
+       它和模组一起加载进游戏进程，然后在**进程内**驱动模组：
+         · Harmony 替换 UnityEngine.Input 的读取（GetKey / GetKeyDown /
+           anyKeyDown），让模组以为有键盘按下；
+         · 用 Naninovel 公开的 IInputSampler.Activate() 推进剧情；
+         · 全程不调用任何 Win32 输入 API、不改变系统前台窗口。
+
+       构建：pwsh tools\e2e\build_driver.ps1 -GameDir "<游戏目录>"
+       产物：tools\e2e\driver\bin\SopA11yE2E.dll
+       ====================================================================== -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SopA11yE2E</AssemblyName>
+    <RootNamespace>SopA11yE2E</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <DebugType>portable</DebugType>
+    <Deterministic>true</Deterministic>
+    <NoWarn>MSB3277</NoWarn>
+
+    <!-- 默认值来自本机；CI 或换机器时用 -p:GameDir=... 覆盖 -->
+    <GameDir Condition="'$(GameDir)' == ''">D:\Steam\steamapps\common\Sister Other Paranoia</GameDir>
+    <GameManaged Condition="'$(GameManaged)' == ''">$(GameDir)\SisterOtherParanoia_Data\Managed</GameManaged>
+    <BepInExCore Condition="'$(BepInExCore)' == ''">$(MSBuildThisFileDirectory)..\..\..\mod\bep_dl\BepInEx\core</BepInExCore>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx">
+      <HintPath>$(BepInExCore)\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(BepInExCore)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(GameManaged)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(GameManaged)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(GameManaged)\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

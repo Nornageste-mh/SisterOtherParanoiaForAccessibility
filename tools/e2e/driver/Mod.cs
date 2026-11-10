@@ -1,0 +1,384 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+
+namespace SopA11yE2E
+{
+    /// <summary>语音桩日志里的一行。</summary>
+    internal sealed class SpeechRecord
+    {
+        public long Tick;
+        public string Kind = "";
+        public string Text = "";
+        public override string ToString() { return Kind + " | " + Text; }
+    }
+
+    /// <summary>
+    /// 读语音桩写的日志文件（`tick \t KIND \t text`，见 tools/e2e/nvda_stub.c）。
+    /// 桩和本插件在同一个进程里，文件用 FileShare.ReadWrite 打开即可实时读到。
+    /// </summary>
+    internal static class SpeechLog
+    {
+        private static readonly List<SpeechRecord> All = new List<SpeechRecord>();
+        private static string _path;
+        private static long _pos;
+        private static string _tail = "";
+
+        public static int Count { get { return All.Count; } }
+        public static IList<SpeechRecord> Records { get { return All; } }
+
+        public static void Init(string path) { _path = path; }
+
+        /// <summary>读出上次之后新增的行。</summary>
+        public static List<SpeechRecord> ReadNew()
+        {
+            var list = new List<SpeechRecord>();
+            if (string.IsNullOrEmpty(_path)) return list;
+            try
+            {
+                if (!File.Exists(_path)) return list;
+                using (var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Length <= _pos) return list;
+                    fs.Seek(_pos, SeekOrigin.Begin);
+                    var buf = new byte[fs.Length - _pos];
+                    int read = fs.Read(buf, 0, buf.Length);
+                    _pos = fs.Position;
+                    if (read <= 0) return list;
+
+                    string txt = _tail + Enc.Utf8.GetString(buf, 0, read);
+                    string[] parts = txt.Split('\n');
+                    _tail = parts[parts.Length - 1];
+                    for (int i = 0; i < parts.Length - 1; i++)
+                    {
+                        string line = parts[i].TrimEnd('\r');
+                        if (line.Length == 0) continue;
+                        string[] cols = line.Split('\t');
+                        var rec = new SpeechRecord();
+                        if (cols.Length > 0) long.TryParse(cols[0], out rec.Tick);
+                        if (cols.Length > 1) rec.Kind = cols[1];
+                        if (cols.Length > 2) rec.Text = Unescape(string.Join("\t", cols, 2, cols.Length - 2));
+                        All.Add(rec);
+                        list.Add(rec);
+                    }
+                }
+            }
+            catch (IOException) { }
+            catch (Exception e) { Paths.WriteCrash("speech-read", e.ToString()); }
+            return list;
+        }
+
+        private static string Unescape(string s)
+        {
+            if (s.IndexOf('\\') < 0) return s;
+            var sb = new System.Text.StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] == '\\' && i + 1 < s.Length)
+                {
+                    char n = s[i + 1];
+                    if (n == 'n') { sb.Append('\n'); i++; continue; }
+                    if (n == 'r') { sb.Append('\r'); i++; continue; }
+                    if (n == 't') { sb.Append('\t'); i++; continue; }
+                    if (n == '\\') { sb.Append('\\'); i++; continue; }
+                }
+                sb.Append(s[i]);
+            }
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>模组内部状态（全部走反射：驱动是测试插件，不跟模组编译期绑定）。</summary>
+    internal static class Mod
+    {
+        private static Assembly _asm;
+
+        public static Assembly Asm
+        {
+            get
+            {
+                if (_asm == null)
+                {
+                    foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (a.GetName().Name == "SisterOtherParanoiaA11y") { _asm = a; break; }
+                    }
+                }
+                return _asm;
+            }
+        }
+
+        public static Type Type(string n) { return Asm == null ? null : Asm.GetType(n); }
+
+        private static object Call(Type t, string method, params object[] args)
+        {
+            if (t == null) return null;
+            var m = t.GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            return m == null ? null : m.Invoke(null, args);
+        }
+
+        public static bool UiNavActive()
+        {
+            var t = Type("SisterOtherParanoiaA11y.UiNav");
+            if (t == null) return false;
+            var p = t.GetProperty("Active", BindingFlags.Static | BindingFlags.Public);
+            return p != null && Convert.ToBoolean(p.GetValue(null));
+        }
+
+        public static void UiNavToggle()
+        {
+            Call(Type("SisterOtherParanoiaA11y.UiNav"), "Toggle");
+        }
+
+        /// <summary>UiNav 当前选中项的 GameObject 名（用于精确找 Exit / Start）。</summary>
+        public static string CurrentItemName()
+        {
+            var t = Type("SisterOtherParanoiaA11y.UiNav");
+            object sel = Call(t, "CurrentItem");
+            if (sel == null) return "";
+            var comp = sel as UnityEngine.Component;
+            if (comp == null) return "";
+            return comp.gameObject.name;
+        }
+
+        public static string CurrentItemLabel()
+        {
+            var t = Type("SisterOtherParanoiaA11y.UiNav");
+            object sel = Call(t, "CurrentItem");
+            if (sel == null) return "";
+            var comp = sel as UnityEngine.Component;
+            if (comp == null) return "";
+            // 取第一个 Text / TextMeshPro 子组件的文字，只用于日志（判据仍用对象名）。
+            // 走反射是为了不依赖 UnityEngine.UI / TextMeshPro 程序集。
+            try
+            {
+                var comps = comp.GetComponentsInChildren<UnityEngine.Component>(true);
+                if (comps != null)
+                {
+                    for (int i = 0; i < comps.Length; i++)
+                    {
+                        var c = comps[i];
+                        if (c == null) continue;
+                        string tn = c.GetType().Name;
+                        if (tn == "Text" || tn == "TextMeshProUGUI" || tn == "TMP_Text")
+                        {
+                            var p = c.GetType().GetProperty("text",
+                                BindingFlags.Instance | BindingFlags.Public);
+                            if (p != null)
+                            {
+                                var v = p.GetValue(c) as string;
+                                if (!string.IsNullOrEmpty(v)) return v;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static int ChoicesCount()
+        {
+            var t = Type("SisterOtherParanoiaA11y.Choices");
+            if (t == null) return 0;
+            var f = t.GetField("_items", BindingFlags.Static | BindingFlags.NonPublic);
+            if (f == null) return 0;
+            var list = f.GetValue(null) as System.Collections.IList;
+            return list == null ? 0 : list.Count;
+        }
+
+        public static int HotspotsCount()
+        {
+            var t = Type("SisterOtherParanoiaA11y.Hotspots");
+            if (t == null) return 0;
+            var f = t.GetField("_pendingIds", BindingFlags.Static | BindingFlags.NonPublic);
+            if (f == null) return 0;
+            var list = f.GetValue(null) as System.Collections.IList;
+            return list == null ? 0 : list.Count;
+        }
+
+        public static int InWorldCount()
+        {
+            var t = Type("SisterOtherParanoiaA11y.InWorld");
+            if (t == null) return 0;
+            var f = t.GetField("_entries", BindingFlags.Static | BindingFlags.NonPublic);
+            if (f == null) return 0;
+            var list = f.GetValue(null) as System.Collections.IList;
+            return list == null ? 0 : list.Count;
+        }
+
+        public static string QuitConfigInfo()
+        {
+            Type host = Type("SisterOtherParanoiaA11y.A11yHost");
+            string One(string field)
+            {
+                try
+                {
+                    var f = host == null ? null : host.GetField(field, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    object entry = f == null ? null : f.GetValue(null);
+                    if (entry == null) return "null";
+                    var vp = entry.GetType().GetProperty("Value");
+                    if (vp == null) return "?";
+                    object v = vp.GetValue(entry, null);
+                    return v == null ? "null" : ("[" + v + "]");
+                }
+                catch (Exception ex) { return "err:" + ex.GetType().Name; }
+            }
+            return "confirm=" + One("CfgQuitConfirm") + "; names=" + One("CfgQuitNames") + "; host=" + (host == null ? "missing" : "ok");
+        }
+
+        /// <summary>注入一段临时 Naninovel 脚本并播放（用于在真实引擎里触发选项等场景）。</summary>
+        public static bool PlayTransient(string name, string text)
+        {
+            try
+            {
+                var spType = FindType("Naninovel.IScriptPlayer");
+                if (spType == null) return false;
+                object sp = Nano.Service(spType);
+                if (sp == null) return false;
+
+                // Naninovel 的临时脚本入口是扩展方法 ScriptPlayerExtensions.PlayTransient(
+                //   IScriptPlayer, string scriptName, string scriptText, AsyncToken token)
+                var ext = FindType("Naninovel.ScriptPlayerExtensions");
+                var tokenType = FindType("Naninovel.AsyncToken");
+                if (ext == null || tokenType == null) return false;
+                MethodInfo playTransient = null;
+                foreach (var m in ext.GetMethods(BindingFlags.Static | BindingFlags.Public))
+                {
+                    if (m.Name == "PlayTransient" && m.GetParameters().Length == 4) { playTransient = m; break; }
+                }
+                if (playTransient == null) return false;
+                object token = Activator.CreateInstance(tokenType,
+                    new object[] { System.Threading.CancellationToken.None, false });
+                playTransient.Invoke(null, new object[] { sp, name, text, token });
+                return true;
+            }
+            catch (Exception e)
+            {
+                var inner = e.InnerException ?? e;
+                Paths.Log("[E2E] PlayTransient 失败：" + inner.GetType().Name + ": " + inner.Message);
+                return false;
+            }
+        }
+
+        private static Type FindType(string fullName)
+        {
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = a.GetType(fullName, false);
+                if (t != null) return t;
+            }
+            return null;
+        }
+        public static bool Attached()
+        {
+            var t = Type("SisterOtherParanoiaA11y.Choices");
+            if (t == null) return false;
+            var f = t.GetField("_attached", BindingFlags.Static | BindingFlags.NonPublic);
+            return f != null && f.GetValue(null) is bool b && b;
+        }
+    }
+
+    /// <summary>Naninovel 引擎入口（反射访问，避免编译期依赖游戏程序集）。</summary>
+    internal static class Nano
+    {
+        private static Type _engine;
+        private static Type _inputMgrType;
+        private static Type _samplerType;
+        private static bool _wm;
+
+        private static Type Find(string fullName)
+        {
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = a.GetType(fullName, false);
+                if (t != null) return t;
+            }
+            return null;
+        }
+
+        public static Type EngineType
+        {
+            get
+            {
+                if (_engine == null)
+                {
+                    _engine = Find("Naninovel.Engine");
+                    if (_engine == null) _engine = Type.GetType("Naninovel.Engine, Elringus.Naninovel.Runtime");
+                }
+                return _engine;
+            }
+        }
+
+        public static bool Initialized
+        {
+            get
+            {
+                var t = EngineType;
+                if (t == null) return false;
+                var p = t.GetProperty("Initialized", BindingFlags.Static | BindingFlags.Public);
+                return p != null && Convert.ToBoolean(p.GetValue(null));
+            }
+        }
+
+        public static object Service(Type serviceType)
+        {
+            var t = EngineType;
+            if (t == null || serviceType == null) return null;
+            var m = t.GetMethod("GetService", BindingFlags.Static | BindingFlags.Public, null,
+                new[] { typeof(Type) }, null);
+            if (m == null) return null;
+            try { return m.Invoke(null, new object[] { serviceType }); }
+            catch (Exception e) { if (!_wm) { _wm = true; Paths.Log("[E2E] GetService 失败：" + e.Message); } return null; }
+        }
+
+        public static Type InputManagerType
+        {
+            get
+            {
+                if (_inputMgrType == null) _inputMgrType = Find("Naninovel.IInputManager");
+                return _inputMgrType;
+            }
+        }
+
+        /// <summary>进程内点一下「继续 / 推进剧情」（= Naninovel 的 Continue 输入）。</summary>
+        public static bool Continue()
+        {
+            var imType = InputManagerType;
+            if (imType == null) return false;
+            object im = Service(imType);
+            if (im == null) return false;
+            try
+            {
+                var getSampler = imType.GetMethod("GetSampler", new[] { typeof(string) });
+                if (getSampler == null) return false;
+                if (_samplerType == null) _samplerType = getSampler.ReturnType;
+                object sampler = getSampler.Invoke(im, new object[] { "Continue" });
+                if (sampler == null) return false;
+                var act = _samplerType.GetMethod("Activate", new[] { typeof(float) });
+                if (act == null) return false;
+                act.Invoke(sampler, new object[] { 1f });
+                return true;
+            }
+            catch (Exception e)
+            {
+                if (!_wm) { _wm = true; Paths.Log("[E2E] Continue 失败：" + e.Message); }
+                return false;
+            }
+        }
+
+        public static bool ProcessInput
+        {
+            get
+            {
+                var imType = InputManagerType;
+                if (imType == null) return true;
+                object im = Service(imType);
+                var p = imType.GetProperty("ProcessInput");
+                if (im == null || p == null) return true;
+                try { return Convert.ToBoolean(p.GetValue(im)); } catch { return true; }
+            }
+        }
+    }
+}

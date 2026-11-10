@@ -77,6 +77,19 @@ pwsh -NoProfile -File tools/verify.ps1
 
 不启动游戏、不启动 NVDA、不发声，跑版本一致性（csproj / `BepInPlugin` / CHANGELOG）、重读缓冲区唯一出口（`lint_repeat.ps1`）与上面的无头单元测试；加上 `-GameDir "<游戏目录>"` 再追加 mod 编译与 L1 平台层自检（`compile_check.ps1`，用不引用 `Assembly-CSharp` 的临时工程编译证明平台层无游戏类型依赖）。
 
+实机自动化 E2E（零焦点）：
+
+```powershell
+pwsh -NoProfile -File tools/e2e/run_e2e.ps1
+```
+
+在游戏进程里用测试插件（`tools/e2e/driver/`）伪造 `UnityEngine.Input` 的读取、用 Naninovel
+`IInputSampler.Activate()` 推进剧情；游戏跑在脚本用 `CreateDesktopW` 新建的独立 Windows 桌面上，
+语音换成静音日志桩（`nvdaControllerClient.dll` 同名替换，模组以为 NVDA 在跑，实际只写日志）。
+**不调用** `SetForegroundWindow` / `SendInput` / `keybd_event` / `PostMessage`，不抢焦点、不发声；
+跑完按 SHA256 还原游戏目录。覆盖启动提示、菜单导航、退出确认与取消、开始游戏、剧情台词、重读、
+选项播报与数字选择；`-TestBackend` 可额外测 F9（会把语音后端切到本机其它读屏，默认不测）。
+细节见 `tools/e2e/README.md`。
 ### 目录结构
 
 ```

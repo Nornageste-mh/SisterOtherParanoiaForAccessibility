@@ -12,7 +12,7 @@
 |---|---|---|
 | 0.1.0.0 | 开发中（**尚未实机复测**） | 首版：台词 / 选项 / 热点 / 界面导航 |
 | 0.1.0.1 | 开发中（**尚未实机复测**） | 修复界面导航朗读英文标识符 / 对象名 |
-| 0.1.0.2 | 开发中（已完成构建 + 无头单元测试 + 静态自检，**尚未实机复测**） | 修三条实机反馈：导航开关键改 Ctrl+Alt+Shift+R、世界物件播报、开发者面板排除 |
+| 0.1.0.2 | 开发中（已完成构建 + 无头单元测试 + 静态自检 + **零焦点实机 E2E**，尚未人工盲测） | 修三条实机反馈：导航开关键改 Ctrl+Alt+Shift+R、世界物件播报、开发者面板排除 |
 
 ## 0.1.0.2（开发中）
 
@@ -90,6 +90,31 @@
   现在启动时对「能解析且不带修饰键」的导航键写一条 `LogWarning`，配置说明也从
   「必须用组合键」改为「强烈建议」（程序只警告、不阻止）。
 
+### 实机 E2E（零焦点，0.1.0.2 构建）
+
+> 用户要求「用自动化测试单元打开游戏亲自跑一遍全流程」，且不得抢用户焦点（m00882）。
+> 工具在 `tools/e2e/`，仅供开发者，**不进安装包**；产物与台词留在仓库外的运行目录。
+
+- **进程内驱动**：测试插件（`tools/e2e/driver/`）用 Harmony 替换 `UnityEngine.Input` 的
+  `GetKey` / `GetKeyDown` / `GetKeyUp` / `anyKeyDown`，让模组以为有按键；剧情推进走 Naninovel
+  公开的 `IInputSampler("Continue").Activate(1f)`；选项用 `ScriptPlayerExtensions.PlayTransient`
+  注入临时 `@choice` 脚本，在真实引擎里触发选项面板。
+- **零系统输入**：脚本里没有 `SetForegroundWindow` / `SendInput` / `keybd_event` /
+  `PostMessage` / `AttachThreadInput`；游戏用 `SW_SHOWNOACTIVATE` 启动在 `CreateDesktopW`
+  新建的独立桌面上，用户桌面前台窗口不变（脚本启动前后对比句柄）。
+- **无真实发声**：`nvdaControllerClient.dll` 换成同名静音日志桩（导出同名函数、
+  `testIfRunning` 返回 0），模组选中 NVDA 后端，播报文本只写日志文件。
+- **可还原**：跑前备份 11 个文件（两个 nvda 客户端 DLL、模组 DLL、配置、日志、存档目录），
+  跑后逐文件 SHA256 校验并删除本次新增的部署文件。
+- **实跑结果**（`20261110-203444` 等运行目录）：`ok=true`，里程碑
+  startup_hint / nav_enter / nav_items / quit_confirm / quit_cancel_ok / quit_cancel /
+  start_game / story_lines / repeat / choice / choice_click 全部为真；
+  语音日志实录到「出现 2 个选项。第 1 项：选项甲。第 2 项：选项乙。按数字键选择。」与
+  「已选择甲。」。更长的两次运行还覆盖到世界物件播报与数字键触发（`inworld_prompt` /
+  `inworld_click`）。
+- **未覆盖**：`@waitClick` 场景热点的播报在 E2E 里没触发（临时脚本注入的 `@waitClick`
+  没有产生「等待场景点击」播报，原因未查清），仍需按 `测试问卷.md` 人工盲测；
+  F9 语音后端切换默认不测（本机装争渡，切过去会真的发声）。
 ## 0.1.0.1（开发中）
 
 > 状态：编译通过（0 警告 0 错误）、安装包组装成功；**尚未实机复测**。

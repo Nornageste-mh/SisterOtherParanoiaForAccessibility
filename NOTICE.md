@@ -1,70 +1,100 @@
-# 第三方组件与许可声明 / Third-Party Notices
+# 附加条款与免责声明 / Additional Terms and Disclaimer
 
-本仓库自身代码（补丁源码、构建脚本与文档）以 **MIT** 许可发布，全文见仓库根目录
-[`LICENSE`](LICENSE)。
+> **适用关系**：本文件是对仓库根目录 [`LICENSE`](LICENSE)（MIT 许可）的补充说明
+> 与明确化，**不缩减** MIT 许可已授予的任何权利。若两者冲突，以 MIT 许可为准。
+> 本文件由开源项目通用模板改写，**不构成法律意见**。
 
-本补丁随安装包分发若干第三方二进制组件。它们**不受本仓库 MIT 许可授权**，
-各自适用其原始许可；完整许可原文随包放在 `licenses\`（仓库内为 `mod\licenses\`），
-逐项清单与版权声明见 [`mod/licenses/THIRD-PARTY-NOTICES.txt`](mod/licenses/THIRD-PARTY-NOTICES.txt)。
+================================================================================
+附加条款 / ADDITIONAL TERMS
+================================================================================
 
-> 注意：BepInEx **5.x 是 MIT**；只有 BepInEx 6（master 分支）才是 LGPL-2.1。
-> 本项目使用的是 BepInEx 5.4.23.5，请勿把 BepInEx 6 的 LGPL 说明套到本包上。
+1. 署名 / Attribution
+---------------------
 
-## 随安装包分发的第三方组件
+凡复制、修改、分发本软件，或以本软件为基础创作衍生作品，均须以显著方式标注：
 
-| 组件 | 版本 | 许可 | 权利人 | 随包文件 | 许可原文 |
-|---|---|---|---|---|---|
-| BepInEx | 5.4.23.5 | MIT | Copyright (c) 2018 Bepis | `BepInEx\core\BepInEx.dll`、`BepInEx.Preloader.dll` | `licenses\MIT-BepInEx.txt` |
-| BepInEx.Harmony | 5.4.23.5 内置 | MIT | BepInEx 项目 | `BepInEx\core\BepInEx.Harmony.dll`、`HarmonyXInterop.dll`、`0Harmony20.dll` | `licenses\MIT-BepInEx.Harmony.txt` |
-| HarmonyX | 2.9.0 | MIT | Copyright (c) 2020 BepInEx；Copyright (c) 2017 Andreas Pardeike | `BepInEx\core\0Harmony.dll` | `licenses\MIT-HarmonyX.txt`、`licenses\MIT-Harmony.txt` |
-| Mono.Cecil | 0.10.4 | MIT | Copyright (c) 2008-2015 Jb Evain；Copyright (c) 2008-2011 Novell, Inc. | `BepInEx\core\Mono.Cecil*.dll` | `licenses\MIT-Mono.Cecil.txt` |
-| MonoMod | 22.01.29.01 | MIT | Copyright (c) 2015-2020 0x0ade | `BepInEx\core\MonoMod.RuntimeDetour.dll`、`MonoMod.Utils.dll` | `licenses\MIT-MonoMod.txt` |
-| UnityDoorstop | 4.5.0 | LGPL-2.1 | Neighhiola / NeighTools | `winhttp.dll`、`.doorstop_version` | `licenses\LGPL-2.1-UnityDoorstop.txt` |
-| NVDA Controller Client | 2026.2 | LGPL-2.1 | NV Access | `nvdaControllerClient.dll`（包根 + `BepInEx\plugins\` 各一份，内容相同） | `licenses\LGPL-2.1.txt` |
+  (a) 原始出处：https://github.com/Nornageste-mh/SisterOtherParanoiaForAccessibility.git，以及作者 Nornageste-mh；
+  (b) 若发生修改，须注明「已修改」及修改要点，不得让他人误以为修改版
+      出自原作者或获得原作者背书。
 
-以上组件均以**未经修改**的原样二进制形式再分发，本补丁没有静态链接它们，
-也没有改动其代码。
+标注位置可为 README、项目文档、关于界面、发行说明或源码头部之一，
+且须随分发物一同提供。
 
-## 不随包分发的组件
+Any copy, modification, distribution, or derivative work must prominently
+credit the origin: this repository's URL and the author Nornageste-mh. If you
+changed anything, state that it was modified. Do not imply that a modified
+version was produced or endorsed by the original author.
 
-- **争渡读屏（ZDSR）的 ZDSRAPI**：补丁支持争渡后端，但不在包内分发其 DLL，
-  只在运行时从玩家本机已安装的争渡目录加载；未安装时该后端自动不可用，
-  补丁回退到 Tolk → NVDA → SAPI 链。
-- **游戏本体程序集**（`Assembly-CSharp.dll`、`UnityEngine*.dll`、
-  `Elringus.Naninovel.Runtime.dll`、`Naninovel.Common.dll`、`UniTask.dll` 等）：
-  仅作为编译期引用，取自玩家本机游戏安装目录，**不随包分发**。
-- **.NET SDK / 构建工具**：只在构建期使用，不随包分发。
+2. 非官方声明 / Unofficial Project
+----------------------------------
 
-## LGPL 组件的合规说明
+本软件是非官方的第三方无障碍辅助项目，与本软件所适配的游戏、软件、平台
+及其开发商、发行商、版权方不存在任何隶属、合作、赞助、授权或背书关系。
+相关商标、作品名称与内容的全部权利归各自权利人所有。
 
-UnityDoorstop 与 NVDA Controller Client 以 LGPL-2.1 授权，随包附完整许可原文，
-并在此声明源码获取途径（本补丁未修改它们）：
+This is an unofficial, third-party accessibility project. It is not
+affiliated with, authorized by, sponsored by, or endorsed by any game,
+software, platform, developer, or publisher that it is designed to work with.
+All trademarks and content remain the property of their respective owners.
 
-- UnityDoorstop 4.5.0：<https://github.com/NeighTools/UnityDoorstop/tree/v4.5.0>
-- NVDA Controller Client：<https://github.com/nvaccess/nvda>（`extras/controllerClient`、`nvdaHelper/client`）
+3. 免责与责任限制 / Disclaimer and Limitation of Liability
+----------------------------------------------------------
 
-如上述地址不可访问，可到本项目仓库提 Issue 索取源码副本：
-<https://github.com/Nornageste-mh/SisterOtherParanoiaForAccessibility/issues>
+本软件按「现状」提供，不附带任何形式的明示或默示担保。在适用法律允许的
+最大范围内，作者与贡献者对因使用或无法使用本软件而产生的任何直接、间接、
+附带、特殊、惩罚性或后果性损害均不承担责任。这包括但不限于：
 
-你完全可以把这两个 DLL 换成自行编译的版本，本补丁不做任何校验。
+  (a) 游戏存档损坏、丢失或无法读取，游戏无法启动、崩溃或数据异常；
+  (b) 游戏账号被限制、封禁，或游戏服务条款、最终用户许可协议被认定违反；
+  (c) 与游戏开发商、发行商、平台运营方或任何第三方之间产生的争议、
+      索赔、诉讼、禁令或任何形式的损失；
+  (d) 设备损坏、系统故障、数据丢失或其他财产损失；
+  (e) 第三方组件自身的许可瑕疵、权利主张或由此引发的任何责任。
 
-## 非官方声明与游戏版权
+是否使用本软件由你自行决定并自行承担全部风险。你应自行确认在当地法律及
+相关服务条款下使用本软件是否合规。
 
-《妹妹、他人、妄想症》（Sister Other Paranoia）由 **HazeDenki** 开发
-（Steam AppID 3641280）。本补丁是**非官方**第三方无障碍辅助项目，
-与 HazeDenki 不存在任何隶属、合作、赞助、授权或背书关系；
-游戏及其内容的全部权利归 HazeDenki 所有。
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. TO THE
+MAXIMUM EXTENT PER APPLICABLE LAW, THE AUTHORS AND CONTRIBUTORS SHALL NOT BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES ARISING FROM THE USE OF OR INABILITY TO USE THE
+SOFTWARE. THIS INCLUDES, WITHOUT LIMITATION: SAVE DATA LOSS OR CORRUPTION;
+GAME OR SOFTWARE FAILURE; ACCOUNT RESTRICTION OR BAN; ANY DISPUTE, CLAIM, OR
+ACTION BY A GAME DEVELOPER, PUBLISHER, PLATFORM, OR OTHER THIRD PARTY; AND ANY
+DEFECT IN THIRD-PARTY COMPONENTS. YOU USE THIS SOFTWARE AT YOUR OWN RISK.
 
-本安装包不含任何游戏资源，不修改任何游戏文件。**请通过 Steam 购买正版后再使用本补丁。**
+4. 第三方组件 / Third-Party Components
+--------------------------------------
 
-## 维护提示
+本软件可能包含或依赖第三方代码。该部分不受本许可授权，其版权与许可归
+各自权利人所有，并适用其各自的许可条款。分发时须保留其原始版权声明与
+许可文本。
 
-增删随包第三方组件时，必须同步更新：
+This software may include or depend on third-party code, which is licensed
+under its own terms and is not covered by this license. Their copyright
+notices and license texts must be preserved.
 
-1. `mod\licenses\` 下的许可原文（只保留实际随包分发的组件）；
-2. `mod\licenses\THIRD-PARTY-NOTICES.txt` 的组件清单与源码获取说明；
-3. 本文件 `NOTICE.md` 的表格。
+5. 本仓库第三方组件明细 / Third-Party Components in This Repository
+-------------------------------------------------------------------
 
-不要重新引入与本作无关的 IL2CPP / BepInEx 6 生态许可证
-（Il2CppInterop、Cpp2IL、AssetRipper、Iced、Dobby 等）——本作是 BepInEx 5 插件，
-用不到它们，混进来只会让许可声明与随包内容对不上。
+下表为本仓库发布包实际涉及或依赖的第三方组件，**不受本 MIT 许可授权**，适用其各自许可；
+完整许可原文随包放在 `licenses\`（仓库内为 `mod\licenses\`），逐项清单与版权声明见
+[`mod/licenses/THIRD-PARTY-NOTICES.txt`](mod/licenses/THIRD-PARTY-NOTICES.txt)：
+
+| 组件 | 许可 | 权利人 | 说明 |
+|---|---|---|---|
+| BepInEx 5.4.23.5（含 BepInEx.Harmony） | MIT | Copyright (c) 2018 Bepis / BepInEx 项目 | **不在 git 仓库里**；构建时下载并随发布包原样分发（`BepInEx\core\`），许可证原文 `licenses\MIT-BepInEx.txt`、`licenses\MIT-BepInEx.Harmony.txt`。注：BepInEx 5.x 为 MIT，不同于 BepInEx 6。 |
+| HarmonyX 2.9.0 / Mono.Cecil 0.10.4 / MonoMod 22.01.29.01 | MIT | BepInEx / Andreas Pardeike / Jb Evain / Novell / 0x0ade | **不在 git 仓库里**；随 BepInEx 5.4.23.5 一同原样分发于 `BepInEx\core\`，许可证原文见 `licenses\MIT-*.txt`。 |
+| UnityDoorstop 4.5.0（`winhttp.dll`） | LGPL-2.1 | Neighhiola / NeighTools | **不在 git 仓库里**；随发布包原样分发，未修改、未静态链接。许可证原文 `licenses\LGPL-2.1-UnityDoorstop.txt`；源码获取：<https://github.com/NeighTools/UnityDoorstop/tree/v4.5.0>。 |
+| NVDA Controller Client 2026.2（`nvdaControllerClient.dll`，x64） | LGPL-2.1 | NV Access | **不在 git 仓库里**；构建时下载并随发布包原样分发（包根 + `BepInEx\plugins\`），未修改、未静态链接。许可证原文 `licenses\LGPL-2.1.txt`；源码获取：<https://github.com/nvaccess/nvda>（`extras/controllerClient`、`nvdaHelper/client`）。 |
+| Tolk | LGPL | ndarilek | 可选，不在仓库也不随包分发；安装时自取。 |
+| 争渡读屏 API（`ZDSRAPI_x64.dll`） | 争渡读屏自有许可 | 争渡读屏（第三方商业读屏软件） | **不在 git 仓库里，也不随发布包分发**；仅运行时从玩家本机已安装的争渡目录加载，未安装时自动回退到 Tolk → NVDA → SAPI 链。 |
+
+以上 LGPL 组件均未修改，你完全可以替换为自行编译的版本（本补丁不做校验）；如上述上游源码地址不可访问，可到本项目仓库提 Issue 索取源码副本：<https://github.com/Nornageste-mh/SisterOtherParanoiaForAccessibility/issues>。
+
+分发本软件时，须保留上述组件的原始版权声明与许可文本。若你重新分发本项目的
+构建产物，请自行确认已满足全部第三方许可的署名、附随与源码提供要求。
+
+The components above are licensed under their own terms and are **not** covered
+by this MIT license. Preserve their copyright notices and license texts when
+redistributing.

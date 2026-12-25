@@ -188,6 +188,136 @@ namespace SopA11yE2E
             return list == null ? 0 : list.Count;
         }
 
+        public static bool HotspotsWaiting()
+        {
+            var t = Type("SisterOtherParanoiaA11y.Hotspots");
+            if (t == null) return false;
+            var p = t.GetProperty("IsWaiting", BindingFlags.Static | BindingFlags.Public);
+            return p != null && Convert.ToBoolean(p.GetValue(null));
+        }
+
+        public static bool InWorldHasEntries()
+        {
+            var t = Type("SisterOtherParanoiaA11y.InWorld");
+            if (t == null) return false;
+            var p = t.GetProperty("HasEntries", BindingFlags.Static | BindingFlags.Public);
+            return p != null && Convert.ToBoolean(p.GetValue(null));
+        }
+
+        public static bool CurrentItemIsInputField()
+        {
+            var t = Type("SisterOtherParanoiaA11y.UiNav");
+            object sel = Call(t, "CurrentItem");
+            if (sel == null) return false;
+            string tn = sel.GetType().Name;
+            return tn.IndexOf("InputField", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool SetCurrentInputText(string text)
+        {
+            try
+            {
+                var t = Type("SisterOtherParanoiaA11y.UiNav");
+                object sel = Call(t, "CurrentItem");
+                if (sel == null) return false;
+                var p = sel.GetType().GetProperty("text", BindingFlags.Instance | BindingFlags.Public);
+                if (p == null || !p.CanWrite) return false;
+                p.SetValue(sel, text);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static string CurrentItemGroupRootName()
+        {
+            try
+            {
+                var t = Type("SisterOtherParanoiaA11y.UiNav");
+                var gf = t.GetField("Groups", BindingFlags.Static | BindingFlags.NonPublic);
+                var gi = t.GetField("_groupIndex", BindingFlags.Static | BindingFlags.NonPublic);
+                if (gf == null || gi == null) return "";
+                var list = gf.GetValue(null) as System.Collections.IList;
+                int idx = Convert.ToInt32(gi.GetValue(null));
+                if (list == null || idx < 0 || idx >= list.Count) return "";
+                object g = list[idx];
+                var rf = g.GetType().GetField("Root", BindingFlags.Instance | BindingFlags.Public);
+                var root = rf == null ? null : rf.GetValue(g) as UnityEngine.Transform;
+                if (root == null) return "";
+                var sb = new System.Text.StringBuilder();
+                for (var cur = root; cur != null; cur = cur.parent)
+                {
+                    if (sb.Length > 0) sb.Insert(0, '/');
+                    sb.Insert(0, cur.gameObject.name);
+                }
+                return sb.ToString();
+            }
+            catch { return ""; }
+        }
+
+        public static int CurrentGroupItemCount()
+        {
+            try
+            {
+                var t = Type("SisterOtherParanoiaA11y.UiNav");
+                var gf = t.GetField("Groups", BindingFlags.Static | BindingFlags.NonPublic);
+                var gi = t.GetField("_groupIndex", BindingFlags.Static | BindingFlags.NonPublic);
+                if (gf == null || gi == null) return 0;
+                var list = gf.GetValue(null) as System.Collections.IList;
+                int idx = Convert.ToInt32(gi.GetValue(null));
+                if (list == null || idx < 0 || idx >= list.Count) return 0;
+                object g = list[idx];
+                var itf = g.GetType().GetField("Items", BindingFlags.Instance | BindingFlags.Public);
+                var items = itf == null ? null : itf.GetValue(g) as System.Collections.IList;
+                return items == null ? 0 : items.Count;
+            }
+            catch { return 0; }
+        }
+
+        public static int GroupCount()
+        {
+            try
+            {
+                var t = Type("SisterOtherParanoiaA11y.UiNav");
+                var gf = t.GetField("Groups", BindingFlags.Static | BindingFlags.NonPublic);
+                if (gf == null) return 0;
+                var list = gf.GetValue(null) as System.Collections.IList;
+                return list == null ? 0 : list.Count;
+            }
+            catch { return 0; }
+        }
+
+        public static string CurrentScriptPath()
+        {
+            try
+            {
+                var spType = FindType("Naninovel.IScriptPlayer");
+                object sp = spType == null ? null : Nano.Service(spType);
+                if (sp == null) return "";
+                var p = spType.GetProperty("PlayedScript");
+                object sc = p == null ? null : p.GetValue(sp);
+                if (sc == null) return "";
+                var pathP = sc.GetType().GetProperty("Path");
+                string path = pathP == null ? null : pathP.GetValue(sc) as string;
+                if (!string.IsNullOrEmpty(path)) return path;
+                var nameP = sc.GetType().GetProperty("Name");
+                return nameP == null ? "" : (nameP.GetValue(sc) as string ?? "");
+            }
+            catch { return ""; }
+        }
+
+        public static bool IsScriptPlaying()
+        {
+            try
+            {
+                var spType = FindType("Naninovel.IScriptPlayer");
+                object sp = spType == null ? null : Nano.Service(spType);
+                if (sp == null) return false;
+                var p = spType.GetProperty("Playing");
+                return p != null && Convert.ToBoolean(p.GetValue(sp));
+            }
+            catch { return false; }
+        }
+
         public static int HotspotsCount()
         {
             var t = Type("SisterOtherParanoiaA11y.Hotspots");

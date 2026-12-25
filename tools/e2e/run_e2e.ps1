@@ -26,7 +26,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$GameDir = 'D:\Steam\steamapps\common\Sister Other Paranoia',
+    [string]$GameDir = '',
     [string]$SaveDir = '',
     [string]$RunRoot = 'D:\DSHWorkSpace\work\e2e-runs',
     [string]$RunDir = '',
@@ -36,6 +36,7 @@ param(
     [string]$QuitName = 'ExitButton',
     [string]$StartName = 'NewGameButton',
     [ValidateSet('prepare', 'full', 'restore')][string]$Mode = 'full',
+    [ValidateSet('smoke', 'playthrough')][string]$Scenario = 'smoke',
     [switch]$NoMute,
     [switch]$TestBackend
 )
@@ -48,6 +49,13 @@ $script:Repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Pat
 #  0. 路径
 # ============================================================================
 
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    $finder = Join-Path $script:Repo 'tools\find_gamedir.ps1'
+    if (Test-Path -LiteralPath $finder) {
+        $found = & $finder
+        if ($LASTEXITCODE -eq 0 -and $found) { $GameDir = ($found | Select-Object -Last 1) }
+    }
+}
 $GameDir = (Resolve-Path -LiteralPath $GameDir).Path
 $ExePath = Join-Path $GameDir 'SisterOtherParanoia.exe'
 $PluginDir = Join-Path $GameDir 'BepInEx\plugins'
@@ -57,11 +65,12 @@ $DllRoot = Join-Path $GameDir 'nvdaControllerClient.dll'
 $DllPlug = Join-Path $PluginDir 'nvdaControllerClient.dll'
 $ModDllDst = Join-Path $PluginDir 'SisterOtherParanoiaA11y.dll'
 $DriverDllDst = Join-Path $PluginDir 'SopA11yE2E.dll'
+$LegacyModDll = Join-Path $PluginDir 'SopAccess.dll'
 
 if (-not $SaveDir) {
     $SaveDir = Join-Path $env:USERPROFILE 'AppData\LocalLow\HazeDenki\SisterOtherParanoia'
 }
-foreach ($p in @($ExePath, $PluginDir, $CfgPath)) {
+foreach ($p in @($ExePath, $PluginDir)) {
     if (-not (Test-Path -LiteralPath $p)) { throw "找不到必要路径：$p" }
 }
 
@@ -246,7 +255,16 @@ function Restore-All {
         if (-not (Test-Path -LiteralPath $e.backup)) { Log "[restore] 备份缺失：$key"; $fail++; continue }
         $dir = Split-Path -Parent $e.path
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-        Copy-Item -LiteralPath $e.backup -Destination $e.path -Force
+        $copied = $false
+        for ($try = 0; $try -lt 5 -and -not $copied; $try++) {
+            try {
+                Copy-Item -LiteralPath $e.backup -Destination $e.path -Force
+                $copied = $true
+            } catch {
+                Start-Sleep -Milliseconds 400
+            }
+        }
+        if (-not $copied) { Log "[restore] 复制失败（文件被占用）：$key"; $fail++; continue }
         if ((Get-Sha256 $e.path) -ne $e.sha256) { Log "[restore] SHA256 不符：$key"; $fail++ }
     }
 
@@ -261,7 +279,8 @@ function Restore-All {
     # 本次部署、但原来不存在的文件：还原时没有备份可回写，直接删掉
     foreach ($path in $script:Deployed) {
         $rel = $path.Substring($GameDir.Length).TrimStart('\') -replace '\\\\', '/'
-        if ($script:Manifest.Contains('plugins/' + (Split-Path $path -Leaf)) -or $script:Manifest.Contains('root/' + (Split-Path $path -Leaf))) { continue }
+        $leaf = Split-Path $path -Leaf
+        if ($script:Manifest.Contains('plugins/' + $leaf) -or $script:Manifest.Contains('root/' + $leaf) -or $script:Manifest.Contains('config/' + $leaf)) { continue }
         if (Test-Path -LiteralPath $path) { Log "[restore] 删除本次部署且原本不存在的文件：$rel"; Remove-Item -LiteralPath $path -Force }
     }
 
@@ -285,6 +304,7 @@ function Invoke-Prepare {
     Backup-Item -Path $DllPlug -Slot 'plugins'
     Backup-Item -Path $ModDllDst -Slot 'plugins'
     Backup-Item -Path $DriverDllDst -Slot 'plugins'
+    Backup-Item -Path $LegacyModDll -Slot 'plugins'
     Backup-Item -Path $CfgPath -Slot 'config'
     Backup-Item -Path $LogOutPath -Slot 'logs'
     foreach ($f in @('Player.log', 'Player-prev.log', 'Settings.json')) {
@@ -294,6 +314,11 @@ function Invoke-Prepare {
     Backup-SaveDir
     Save-Manifest
     Log "[backup] 已记录 $($script:Manifest.Keys.Count) 个文件"
+
+    if (Test-Path -LiteralPath $LegacyModDll) {
+        Remove-Item -LiteralPath $LegacyModDll -Force
+        Log "[deploy] 临时移出旧模组 SopAccess.dll（测试后按 SHA256 还原）"
+    }
 
     # 1) 语音桩
     & (Join-Path $script:E2E 'build_stub.ps1') -OutDir $BinDir -GccPath $GccPath | Out-Null
@@ -330,6 +355,13 @@ function Invoke-Prepare {
     Log "[deploy] 桩 / 模组 $(Get-Sha256 $modDll) / 驱动 $(Get-Sha256 $drvDll)"
 
     # 5) 配置：语音后端钉死 NVDA；退出确认对象名 = Exit（模组默认空 = 不生效）
+    $cfgDir = Split-Path -Parent $CfgPath
+    if (-not (Test-Path -LiteralPath $cfgDir)) { New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null }
+    if (-not (Test-Path -LiteralPath $CfgPath)) {
+        $defaultCfg = "[朗读]`r`n语音后端 = NVDA`r`n`r`n[界面导航]`r`n退出确认对象名 = $QuitName`r`n"
+        [System.IO.File]::WriteAllText($CfgPath, $defaultCfg, (New-Object System.Text.UTF8Encoding($false)))
+        [void]$script:Deployed.Add($CfgPath)
+    }
     $bytes = [System.IO.File]::ReadAllBytes($CfgPath)
     $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
     $enc = New-Object System.Text.UTF8Encoding($false)
@@ -367,6 +399,7 @@ function Start-Game {
     $env:SOP_E2E_QUIT_NAME = $QuitName
     $env:SOP_E2E_START_NAME = $StartName
     $env:SOP_E2E_TEST_F9 = $(if ($TestBackend) { '1' } else { '0' })
+    $env:SOP_E2E_SCENARIO = $Scenario
     # 旁路文件：万一游戏被 Steam 重新拉起（环境变量丢失），插件仍能找回输出目录
     $sideOut = Join-Path $env:TEMP 'sop_e2e_out_path.txt'
     [System.IO.File]::WriteAllText($sideOut, $RunDir, (New-Object System.Text.UnicodeEncoding($false, $true)))

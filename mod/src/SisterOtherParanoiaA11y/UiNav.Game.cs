@@ -161,10 +161,14 @@ namespace SisterOtherParanoiaA11y
             { "Oyaji", "大叔" },
             { "Kyaba", "陪酒女郎" },
 
-            // —— 蜘蛛网关系图（SpiderUI）——
+            // —— 蜘蛛网关系图（SpiderUI）与人物选择 ——
             { "TowerButton", "塔节点" },
-            { "Parent", "上方节点" },
-            { "ParentLockedFeedback", "锁定提示" },
+            { "Parent", "父母节点" },
+            { "ParentLockedFeedback", "父母节点（尚未解锁）" },
+            { "hiyakawa", "冷川" },
+            { "Igusa", "伊草" },
+            { "Botan", "牡丹" },
+            { "Dokudami", "鱼腥草" },
         };
 
         // --------------------------------------------------------------------
@@ -210,20 +214,48 @@ namespace SisterOtherParanoiaA11y
             { "Sister_CG1UI", "画面点击" },
             { "Sister_CG1_Search", "画面点击" },
             { "Sister_CG1_SearchBad", "画面点击" },
+            { "CG1", "画面点击" },
+            { "SecretSisterUI1", "隐藏画面" },
             { "Tabaco_CG_UI", "画面点击" },
-            { "SmartPhone_CG_UI", "画面点击" },
+            { "Tabaco_CG", "画面点击" },
+            { "SmartPhone_CG_UI", "手机" },
+            { "SmartPhone", "手机" },
             { "Botan_CG1_UI", "画面点击" },
             { "BotanHead_UI", "画面点击" },
+            { "BotanHead1_UI", "画面点击" },
+            { "CircleCG", "人物选择" },
+            { "OP_Store", "商店" },
             { "SNS", "手机" },
             { "ColorPicker", "取色" },
         };
 
-        // 组排序：常用面板在前，开发者调试面板最后。
+        // 组排序：确认框 / 读心输入最优先，交互调查面板高于对话控制面板，开发者调试面板最后。
         private static readonly Dictionary<string, int> GroupPriorities =
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             { "ConfirmationUI", 0 },
             { "HiyakawaInputUI", 1 },
+            { "LanguageSelectUI", 2 },
+            { "ParentLockedFeedback", 8 },
+            { "SpiderUI", 5 },
+            { "MapUI", 5 },
+            { "Circle_UI", 5 },
+            { "CircleCG", 5 },
+            { "OP_Store_UI", 5 },
+            { "OP_Store", 5 },
+            { "SisterRoom1_UI", 5 },
+            { "SmartPhone_CG_UI", 5 },
+            { "SmartPhone", 5 },
+            { "Tabaco_CG_UI", 5 },
+            { "Tabaco_CG", 5 },
+            { "Botan_CG1_UI", 5 },
+            { "BotanHead_UI", 5 },
+            { "BotanHead1_UI", 5 },
+            { "Sister_CG1UI", 5 },
+            { "Sister_CG1_Search", 5 },
+            { "Sister_CG1_SearchBad", 5 },
+            { "CG1", 5 },
+            { "SecretSisterUI1", 25 },
             { "CustomFullPrinter", 10 },
             { "CustomFullPrinter_Botan3", 10 },
             { "CustomFullPrinter_center", 10 },
@@ -373,32 +405,79 @@ namespace SisterOtherParanoiaA11y
             return 0;
         }
 
-        /// <summary>面板组的中文名。</summary>
+        /// <summary>面板组的中文名（同时沿父链向上查 Canvas 根名，避免 Content 等容器退回「面板」）。</summary>
         internal static string GameGroupName(Transform root)
         {
             if (root == null) return "";
             try
             {
-                string n = root.gameObject.name;
-                string label;
-                if (!string.IsNullOrEmpty(n) && GroupLabels.TryGetValue(n, out label)) return label;
+                string self = root.gameObject.name;
+                // 蜘蛛网 5 个角色节点各自是 SpiderUI 下的直接子物体：带上角色名，
+                // 避免「全部 5 组：蜘蛛网 1 项；蜘蛛网 1 项……」分不清谁是谁。
+                if (root.parent != null &&
+                    string.Equals(root.parent.gameObject.name, "SpiderUI", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrEmpty(self))
+                {
+                    string nodeLabel;
+                    if (FlatLabels.TryGetValue(self, out nodeLabel))
+                        return "蜘蛛网·" + nodeLabel;
+                }
+
+                for (Transform cur = root; cur != null; cur = cur.parent)
+                {
+                    string n = cur.gameObject.name;
+                    string label;
+                    if (!string.IsNullOrEmpty(n) && GroupLabels.TryGetValue(n, out label)) return label;
+                }
 
                 // 未知根：英文名一律换成泛称，日文/中文名原样交给 L1
-                if (!string.IsNullOrEmpty(n) && IsAsciiOnly(n)) return "面板";
+                if (!string.IsNullOrEmpty(self) && IsAsciiOnly(self)) return "面板";
             }
             catch { }
             return "";
         }
 
-        /// <summary>组的排序权重。</summary>
+        /// <summary>
+        /// 透明/异形热点按钮（AlphaHitTestButton / ScriptTriggerButton）在所属 CustomUI
+        /// 可见时跳过中心点射线检测，避免结局画面 Sister_CG1_SearchBad/Object1 因透明
+        /// 像素未命中中心射线而被误判为不可见导致卡关。
+        /// </summary>
+        internal static bool GameBypassRaycast(Selectable s)
+        {
+            if (s == null || !s.isActiveAndEnabled || !s.interactable) return false;
+            try
+            {
+                if (s.GetComponent<AlphaHitTestButton>() == null &&
+                    s.GetComponent<ScriptTriggerButton>() == null)
+                    return false;
+
+                var ui = s.GetComponentInParent<Naninovel.UI.CustomUI>();
+                if (ui != null && !ui.Visible) return false;
+
+                // 若祖先 CanvasGroup 明确隐藏或不可交互，则不绕过
+                var groups = s.GetComponentsInParent<CanvasGroup>(true);
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    if (groups[i] != null && (!groups[i].interactable || groups[i].alpha < 0.05f))
+                        return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>组的排序权重（沿父链查 Canvas 根名）。</summary>
         internal static int GameGroupPriority(Transform root)
         {
             if (root == null) return 100;
             try
             {
-                string n = root.gameObject.name;
-                int p;
-                if (!string.IsNullOrEmpty(n) && GroupPriorities.TryGetValue(n, out p)) return p;
+                for (Transform cur = root; cur != null; cur = cur.parent)
+                {
+                    string n = cur.gameObject.name;
+                    int p;
+                    if (!string.IsNullOrEmpty(n) && GroupPriorities.TryGetValue(n, out p)) return p;
+                }
             }
             catch { }
             return 100;
@@ -468,29 +547,9 @@ namespace SisterOtherParanoiaA11y
         /// 画在图上、没有文字，只能按「位置 + 序号」描述 —— 这是诚实的下限，
         /// 不猜剧情语义。
         /// </summary>
-        private static string NumberedHotspotLabel(string name)
+        internal static string NumberedHotspotLabel(string name)
         {
-            if (string.IsNullOrEmpty(name)) return "";
-
-            int num;
-            if (TryNameIndex(name, "Object", out num)) return "画面热点 " + num;
-            if (TryNameIndex(name, "Person", out num)) return "地图人物 " + num;
-            if (TryNameIndex(name, "mobm", out num)) return "男性路人 " + num;
-            if (TryNameIndex(name, "mobg", out num)) return "女性路人 " + num;
-
-            return "";
-        }
-
-        /// <summary>从 "Object3" / "Object4 (1)" 里取前面的序号。</summary>
-        private static bool TryNameIndex(string name, string prefix, out int index)
-        {
-            index = 0;
-            if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
-            int i = prefix.Length;
-            int start = i;
-            while (i < name.Length && name[i] >= '0' && name[i] <= '9') i++;
-            if (i == start) return false;
-            return int.TryParse(name.Substring(start, i - start), out index);
+            return GameLogic.NumberedHotspotLabel(name);
         }
 
         /// <summary>从自己往上拼 "A/B/C"（只用于路径判定，最多 depth 层）。</summary>

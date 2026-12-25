@@ -43,7 +43,7 @@ namespace SisterOtherParanoiaA11y
     ///   sendNavigationEvents；只在导航模式接管时由 UiNav 掐 submit 通路
     ///   （A11yHost.ShouldMuteUnitySubmit）。
     /// </summary>
-    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.2")]
+    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.3")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "sop.a11y.reader";
@@ -63,6 +63,7 @@ namespace SisterOtherParanoiaA11y
         internal static ConfigEntry<bool> CfgChoiceHotkeys;
         internal static ConfigEntry<bool> CfgReadHotspots;
         internal static ConfigEntry<bool> CfgReadInWorld;
+        internal static ConfigEntry<bool> CfgSceneCues;
         internal static ConfigEntry<bool> CfgAnnounceOnSkipStop;
         internal static ConfigEntry<string> CfgRepeatKey;
         internal static ConfigEntry<string> CfgSpeechBackend;
@@ -117,6 +118,10 @@ namespace SisterOtherParanoiaA11y
                 "这些物件不是 uGUI 控件，菜单导航扫不到；本作的探索段落全靠它们推进。\n" +
                 "触发走游戏自己的点击入口，不模拟鼠标。");
 
+            CfgSceneCues = Config.Bind("朗读", "交互界面提示", true,
+                "当游戏弹出蜘蛛网、商店、手机、画面调查、读心输入或制作人员名单等界面时，\n" +
+                "温和播报提示（不打断上一句台词），避免剧情停住时一片安静。");
+
             CfgAnnounceOnSkipStop = Config.Bind("朗读", "快进停止时补念当前句", true,
                 "快进停下来时把停在的那一句补念出来。\n" +
                 "快进期间补丁不朗读（否则刷屏），停下来那一刻屏幕上是什么，读屏用户完全不知道 —— 这一项补这个缺口。");
@@ -163,10 +168,9 @@ namespace SisterOtherParanoiaA11y
                 "在导航模式下激活下面列出的控件会先朗读一次确认，再按一次才真的执行；\n" +
                 "按方向键即取消。");
 
-            CfgQuitNames = Config.Bind("界面导航", "退出确认对象名", "",
+            CfgQuitNames = Config.Bind("界面导航", "退出确认对象名", "ExitButton",
                 "哪些控件需要二次确认，按 Unity 里的对象名**全等**匹配（不是正则）。\n" +
-                "名字从 probe 的运行时场景树转储里实查。多个名字用逗号分隔；留空则关闭。\n" +
-                "（v0.1.0.0 尚未实机探测，默认关闭。）");
+                "名字从实机场景树与 E2E 实查（标题画面退出按钮为 ExitButton）。多个名字用逗号分隔；留空则关闭。");
 
             CfgExcludeNames = Config.Bind("界面导航", "排除的对象名",
                 "Scrollbar,Scrollbar Vertical,Scrollbar Horizontal," +
@@ -217,6 +221,7 @@ namespace SisterOtherParanoiaA11y
             A11yHost.GameLabelOf        = UiNav.GameLabelOf;
             A11yHost.GameGroupName      = UiNav.GameGroupName;
             A11yHost.GameGroupPriority  = UiNav.GameGroupPriority;
+            A11yHost.GameBypassRaycast  = UiNav.GameBypassRaycast;
 
             // 导航开关键钩子（v0.1.0.2 起启用）：平台层原来写死 Tab，本作 Tab 被
             // 界面切换占用，必须在逐作层换成组合键。这里把它交给配置项。
@@ -307,6 +312,7 @@ namespace SisterOtherParanoiaA11y
                     Reader.Attach();
                     Choices.Attach();
                     Hotspots.Attach();
+                    SceneCue.Attach();
                     _startTime = Time.unscaledTime;
                 }
 
@@ -428,6 +434,7 @@ namespace SisterOtherParanoiaA11y
             try { Reader.Detach(); } catch { }
             try { Choices.Detach(); } catch { }
             try { Hotspots.Detach(); } catch { }
+            try { SceneCue.Detach(); } catch { }
             try
             {
                 if (_processBlocked)

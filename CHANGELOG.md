@@ -13,6 +13,34 @@
 | 0.1.0.0 | 开发中（**尚未实机复测**） | 首版：台词 / 选项 / 热点 / 界面导航 |
 | 0.1.0.1 | 开发中（**尚未实机复测**） | 修复界面导航朗读英文标识符 / 对象名 |
 | 0.1.0.2 | 开发中（已完成构建 + 无头单元测试 + 静态自检 + **零焦点实机 E2E**，尚未人工盲测） | 修三条实机反馈：导航开关键改 Ctrl+Alt+Shift+R、世界物件播报、开发者面板排除 |
+| 0.1.0.3 | 已完成构建 + 166 项无头单测 + 静态自检 + **零焦点完整通关 E2E（85 剧本 / 2718 句 / 0 泄漏）** | 完整通关递归打磨：修复结局 `once:true` 热点软锁与透明按钮射线误排、眼窗线索文字朗读、蜘蛛网节点命名与交互界面提示 |
+
+## 0.1.0.3
+
+### 完整通关实机验证驱动的递归修复与体验升级
+
+1. **修复结局 `@waitClick once:true` 软锁与场景热点体验**（`Hotspots.cs`）：
+   - 同步 `WaitClick.Execute` 的 `once:true` 逻辑：跳过已写入 `Clicked_<id>` 的热点，修复 `Main/Ending/Ending` 连续 4 次热点点击时误点旧项导致的软锁。
+   - 补全 `OnCommandExecutionFinish` / `OnStop` 清理，热点结束后立即撤销重读优先项；播报改为不打断上一句台词并推入重读缓冲区（`Repeat.Push`）。
+   - 全库 9 个热点 id 映射为中文名（老人 / 女高中生 / 上班族 / 小孩 / 晚餐 / 茧 / 门 等），不再念英文 id。
+2. **修复结局 `Sister_CG1_SearchBad/Object1` 透明按钮不可导航卡关**（`A11yHost.cs` / `UiNav.cs` / `UiNav.Game.cs`）：
+   - 结局画面的 `Object1` 同时挂了 `AlphaHitTestButton` 与全透明 `Image (a=0)`，L1 中心点射线检测会误判为不可见，导致进入导航听到「当前界面上没有可操作的项目」。
+   - L2 契约层新增可选钩子 `A11yHost.GameBypassRaycast`（空则保持上游行为不变），L3 对所属 `CustomUI` 可见且未隐藏的 `AlphaHitTestButton` / `ScriptTriggerButton` 放行射线判定。
+3. **世界眼窗线索朗读与降噪**（`InWorld.cs`）：
+   - 新增同级 `TextPrinter` → `ITextPrinterManager` 文本读取：在 `Igusa4` / `Prologue3` / `Parents4` 等眼窗谜题中，自动读出每扇窗口对应的 `EyeMessage` 本地化线索文字，拼成「`右侧窗口「……」`」，让视障玩家与明眼玩家获得同等线索（不涉及剧透）。
+   - 过滤背景装饰星星（`StarClickHandler`，7 颗不消失且不推进剧情，反复刷屏并劫持退格重读）与纯音效装饰窗口（`sfxOnlyOnClick` / 空剧本）；过滤已点击的一次性窗口；`@waitClick` 等待期间让位给 `Hotspots`。
+   - 对无变量门禁的直接转场窗口（如 `Igusa_End`）点击后增加 8 秒重扫冷却，避免 6.7 秒消散动画期间把正在消失的陷阱窗口再报一遍诱导误点 Game Over。
+4. **交互界面自动提示（新增 `SceneCue.cs`）**：
+   - 当 `@showUI` 打开蜘蛛网、商店、手机、人物选择、画面调查、读心输入等交互界面，或 `PlayCreditsMovie` 播放制作人员名单时，温和播报（不打断上一句台词）并提示导航组合键，消除「剧情突然停住一片安静」的盲区。
+5. **界面导航分组与标签细化**（`UiNav.Game.cs` / `Plugin.cs`）：
+   - `GameGroupName` / `GameGroupPriority` 沿父链向上查 Canvas 根名，修复标题画面等界面一直念泛称「面板」的问题；蜘蛛网 5 个角色节点细化为「蜘蛛网·父母节点 / 冷川 / 伊草 / 牡丹 / 鱼腥草」，锁定节点降权排在最后；交互调查面板优先级（5）高于对话控制栏（10）。
+   - 修复 `Object2` / `Object2 (1)` 与 `Object4` / `Object4 (1)` 同名冲突（「画面热点 2 之 2」）。
+   - `退出确认对象名` 默认值由空改为实查确认的 `ExitButton`，开箱即用。
+6. **构建与自动化测试基础设施**：
+   - `mod/build.ps1` 的 NVDA Controller Client 下载链接固定到版本化路径（`/releases/2026.2/`），避免官方 `stable/` 滚动升级后 404。
+   - `tools/e2e/build_stub.ps1` 新增 MSVC `cl.exe` 自动回退（无 `gcc` 时直接用 Visual Studio 编译语音桩）。
+   - `tools/e2e/run_e2e.ps1` 接入 `find_gamedir.ps1` 自动定位游戏目录、支持无预置配置文件与自动隔离/还原旧版 `SopAccess.dll`，并新增 `-Scenario playthrough` 完整无障碍通关驱动。
+   - 抽取纯逻辑 `GameLogic.cs` 并新增 `GameLogicTests.cs`，无头单元测试由 128 项扩充至 166 项。
 
 ## 0.1.0.2（开发中）
 

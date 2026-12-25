@@ -233,6 +233,13 @@ namespace SisterOtherParanoiaA11y
         /// </summary>
         internal static Func<bool> GameNavTogglePressed;
 
+        /// <summary>
+        /// 可选的可见性射线绕过钩子：某些游戏的热点按钮挂了 AlphaHitTestButton（透明图
+        /// 或异形镂空区域），单点中心射线会漏掉自身而被误判为不可见（如本作结局的
+        /// Sister_CG1_SearchBad/Object1）。返回 true 表示已由逐作层确认可见可点，跳过射线判定。
+        /// </summary>
+        internal static Func<Selectable, bool> GameBypassRaycast;
+
         // ====================================================================
         // 自检
         // ====================================================================
@@ -301,6 +308,7 @@ namespace SisterOtherParanoiaA11y
             BlockGameAdvance = null;
             TickUiNav = null;
             ShouldMuteUnitySubmit = null;
+            GameBypassRaycast = null;
         }
     }
 }

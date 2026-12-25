@@ -27,7 +27,7 @@ param(
     [string]$GameDir = "",
     # 依赖版本（如需升级改这里）
     [string]$BepInExVersion = "5.4.23.5",
-    [string]$NvdaClientUrl  = "https://download.nvaccess.org/releases/stable/nvda_2026.2_controllerClient.zip",
+    [string]$NvdaClientUrl  = "https://download.nvaccess.org/releases/2026.2/nvda_2026.2_controllerClient.zip",
     # 复用已有的下载缓存（可选）：设 A11Y_CACHE=某个 mod 目录即可，没有就自己下
     [string]$CacheDir = "$env:A11Y_CACHE"
 )

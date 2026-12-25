@@ -33,6 +33,7 @@ namespace SopA11yE2E
 
         private Harmony _harmony;
         private Driver _driver;
+        private PlaythroughDriver _playthrough;
 
         private void Awake()
         {
@@ -56,8 +57,17 @@ namespace SopA11yE2E
                 Paths.WriteCrash("patch-install", e.ToString());
             }
 
-            _driver = new Driver();
-            Log.LogInfo("[E2E] driver 启动；结果目录 " + Paths.OutDir);
+            string scenario = Environment.GetEnvironmentVariable("SOP_E2E_SCENARIO") ?? "smoke";
+            if (scenario.Equals("playthrough", StringComparison.OrdinalIgnoreCase))
+            {
+                _playthrough = new PlaythroughDriver();
+                Log.LogInfo("[E2E] PlaythroughDriver 启动（完整无障碍通关模式）；结果目录 " + Paths.OutDir);
+            }
+            else
+            {
+                _driver = new Driver();
+                Log.LogInfo("[E2E] driver 启动；结果目录 " + Paths.OutDir);
+            }
         }
 
         private void InstallPatches()
@@ -106,7 +116,11 @@ namespace SopA11yE2E
             try
             {
                 var self = _instance;
-                if (self != null && self._driver != null) self._driver.Tick();
+                if (self != null)
+                {
+                    if (self._playthrough != null) self._playthrough.Tick();
+                    else if (self._driver != null) self._driver.Tick();
+                }
             }
             catch (Exception e)
             {
@@ -119,7 +133,12 @@ namespace SopA11yE2E
         private static E2ePlugin _instance;
         private void OnApplicationQuit()
         {
-            try { if (_driver != null) _driver.WriteFinal(); } catch { }
+            try
+            {
+                if (_playthrough != null) _playthrough.WriteFinal();
+                else if (_driver != null) _driver.WriteFinal();
+            }
+            catch { }
         }
 
         private void OnEnable() { _instance = this; }

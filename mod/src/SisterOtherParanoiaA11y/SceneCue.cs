@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using Naninovel;
+using Naninovel.Commands;
+
+namespace SisterOtherParanoiaA11y
+{
+    /// <summary>
+    /// 场景与交互界面提示（L3）：
+    ///
+    /// 本作大量探索与章节选择通过 @showUI 弹出可交互 uGUI 面板（如蜘蛛网 SpiderUI、
+    /// 商店 OP_Store、手机 SmartPhone、人物选择 CircleCG、画面调查 Botan_CG1_UI 等）
+    /// 后接 @stop 停住剧情。如果不播报，视障玩家只会听到剧情突然安静，不知道该进导航操作。
+    ///
+    /// 本模块监听 IScriptPlayer.OnCommandExecutionStart：
+    ///   · ShowUI 命中交互界面 → 温和提示「已打开：XX。按 &lt;导航键&gt; 进入导航操作。」（不打断上一句台词）
+    ///   · PlayCreditsMovie → 提示「正在播放制作人员名单。」
+    /// </summary>
+    internal static class SceneCue
+    {
+        private static IScriptPlayer _player;
+        private static bool _attached;
+
+        public static void Attach()
+        {
+            if (_attached) return;
+            try
+            {
+                _player = Engine.GetService<IScriptPlayer>();
+                _player.OnCommandExecutionStart += OnCommandExecutionStart;
+                _attached = true;
+                Plugin.Log.LogInfo("[SceneCue] 已挂载（交互界面与演出提示）。");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("[SceneCue] Attach 失败: " + e);
+            }
+        }
+
+        public static void Detach()
+        {
+            if (!_attached) return;
+            try { if (_player != null) _player.OnCommandExecutionStart -= OnCommandExecutionStart; } catch { }
+            _attached = false;
+        }
+
+        internal static string DescribeShowUi(string uiName)
+        {
+            return GameLogic.DescribeShowUi(uiName);
+        }
+
+        private static void OnCommandExecutionStart(Command command)
+        {
+            if (Plugin.CfgSceneCues != null && !Plugin.CfgSceneCues.Value) return;
+            try
+            {
+                if (command is PlayCreditsMovie)
+                {
+                    Repeat.Say("正在播放制作人员名单。", false);
+                    return;
+                }
+
+                var show = command as ShowUI;
+                if (show == null || show.UINames == null) return;
+                var list = show.UINames.ToReadOnlyList();
+                if (list == null || list.Count == 0) return;
+
+                string navKey = Plugin.CfgNavKey != null ? Plugin.CfgNavKey.Value.Trim() : "";
+                bool menuNav = Plugin.CfgMenuNav == null || Plugin.CfgMenuNav.Value;
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    string hint = DescribeShowUi(list[i]);
+                    if (hint.Length == 0) continue;
+
+                    string msg = "已打开：" + hint + "。";
+                    if (menuNav && navKey.Length > 0 && !UiNav.Active)
+                    {
+                        msg += "按 " + navKey + " 进入导航操作。";
+                    }
+                    Repeat.Say(msg, false);
+                    return;
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[SceneCue] OnCommandExecutionStart 异常: " + e.Message);
+            }
+        }
+    }
+}

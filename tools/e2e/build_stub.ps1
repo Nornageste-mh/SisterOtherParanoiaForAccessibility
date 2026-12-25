@@ -37,10 +37,29 @@ function Find-Gcc {
                      'C:\Program Files\mingw-w64\bin\gcc.exe')) {
         if (Test-Path -LiteralPath $p) { return $p }
     }
-    throw "找不到 gcc.exe。请用 -GccPath 指定（w64devkit 默认在 D:\w64devkit\bin\gcc.exe）。"
+    return $null
+}
+
+function Find-VcVars64 {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path -LiteralPath $vswhere) {
+        $inst = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+        if (-not $inst) {
+            $inst = & $vswhere -latest -products * -property installationPath 2>$null
+        }
+        if ($inst) {
+            $vc = Join-Path ($inst | Select-Object -First 1) 'VC\Auxiliary\Build\vcvars64.bat'
+            if (Test-Path -LiteralPath $vc) { return $vc }
+        }
+    }
+    return $null
 }
 
 $gcc     = Find-Gcc -Preferred $GccPath
+$vcvars  = if (-not $gcc) { Find-VcVars64 } else { $null }
+if (-not $gcc -and -not $vcvars) {
+    throw "找不到 gcc.exe 或 Visual Studio vcvars64.bat。请用 -GccPath 指定 gcc，或安装 VS C++ 生成工具。"
+}
 $srcDll  = Join-Path $PSScriptRoot 'nvda_stub.c'
 $srcTest = Join-Path $PSScriptRoot 'stub_selftest.c'
 foreach ($f in @($srcDll, $srcTest)) {
@@ -52,17 +71,31 @@ $outDirAbs = (Resolve-Path -LiteralPath $OutDir).Path
 $dllPath   = Join-Path $outDirAbs 'nvdaControllerClient.dll'
 $exePath   = Join-Path $outDirAbs 'stub_selftest.exe'
 
-Write-Host "gcc : $gcc"
-& $gcc --version | Select-Object -First 1 | ForEach-Object { Write-Host "     $_" }
-Write-Host "src : $srcDll"
+if ($gcc) {
+    Write-Host "gcc : $gcc"
+    & $gcc --version | Select-Object -First 1 | ForEach-Object { Write-Host "     $_" }
+    Write-Host "src : $srcDll"
 
-Write-Host "== 编译桩 DLL =="
-& $gcc -shared -O2 -Wall -Wextra -o $dllPath $srcDll
-if ($LASTEXITCODE -ne 0) { throw "gcc 编译桩 DLL 失败（exit $LASTEXITCODE）" }
+    Write-Host "== 编译桩 DLL =="
+    & $gcc -shared -O2 -Wall -Wextra -o $dllPath $srcDll
+    if ($LASTEXITCODE -ne 0) { throw "gcc 编译桩 DLL 失败（exit $LASTEXITCODE）" }
 
-Write-Host "== 编译离线单测 =="
-& $gcc -O2 -Wall -Wextra -municode -o $exePath $srcTest
-if ($LASTEXITCODE -ne 0) { throw "gcc 编译单测失败（exit $LASTEXITCODE）" }
+    Write-Host "== 编译离线单测 =="
+    & $gcc -O2 -Wall -Wextra -municode -o $exePath $srcTest
+    if ($LASTEXITCODE -ne 0) { throw "gcc 编译单测失败（exit $LASTEXITCODE）" }
+} else {
+    Write-Host "msvc: $vcvars"
+    Write-Host "src : $srcDll"
+    $objDll  = Join-Path $outDirAbs 'nvda_stub.obj'
+    $objTest = Join-Path $outDirAbs 'stub_selftest.obj'
+    Write-Host "== 编译桩 DLL (MSVC) =="
+    & cmd /c "`"$vcvars`" >nul && cl /nologo /LD /O2 /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Fe:`"$dllPath`" /Fo:`"$objDll`" `"$srcDll`""
+    if ($LASTEXITCODE -ne 0) { throw "MSVC 编译桩 DLL 失败（exit $LASTEXITCODE）" }
+
+    Write-Host "== 编译离线单测 (MSVC) =="
+    & cmd /c "`"$vcvars`" >nul && cl /nologo /O2 /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Fe:`"$exePath`" /Fo:`"$objTest`" `"$srcTest`""
+    if ($LASTEXITCODE -ne 0) { throw "MSVC 编译单测失败（exit $LASTEXITCODE）" }
+}
 
 foreach ($p in @($dllPath, $exePath)) {
     $fi = Get-Item -LiteralPath $p

@@ -19,6 +19,7 @@ namespace SisterOtherParanoiaA11y.Tests
             TextProcTests.Run();
             RepeatTests.Run();
             HotkeyTests.Run();
+            GameLogicTests.Run();
 
             return Harness.Summary();
         }

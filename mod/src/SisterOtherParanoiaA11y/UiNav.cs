@@ -631,6 +631,12 @@ namespace SisterOtherParanoiaA11y
                     if (r.yMax < g.CanvasRect.yMin - 2f || r.yMin > g.CanvasRect.yMax + 2f) return false;
                 }
 
+                // 1.5) 逐作层确认可见的透明/异形热点（如 AlphaHitTestButton），跳过中心点射线
+                if (A11yHost.GameBypassRaycast != null)
+                {
+                    try { if (A11yHost.GameBypassRaycast(s)) return true; } catch { }
+                }
+
                 // 2) 从中心打一条 UI 射线，看能不能打到自己
                 EventSystem es = EventSystem.current;
                 if (es == null) return true;

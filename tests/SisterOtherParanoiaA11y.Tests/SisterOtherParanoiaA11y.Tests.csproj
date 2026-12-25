@@ -30,6 +30,7 @@
     <Compile Include="..\..\mod\src\SisterOtherParanoiaA11y\TextProc.cs" Link="Shared\TextProc.cs" />
     <Compile Include="..\..\mod\src\SisterOtherParanoiaA11y\Repeat.cs" Link="Shared\Repeat.cs" />
     <Compile Include="..\..\mod\src\SisterOtherParanoiaA11y\Hotkey.cs" Link="Shared\Hotkey.cs" />
+    <Compile Include="..\..\mod\src\SisterOtherParanoiaA11y\GameLogic.cs" Link="Shared\GameLogic.cs" />
   </ItemGroup>
 
 </Project>

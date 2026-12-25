@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text;
 using Naninovel;
 
 namespace SisterOtherParanoiaA11y
@@ -11,6 +12,8 @@ namespace SisterOtherParanoiaA11y
     /// WaitClick（CustomCommands\WaitClick.cs 反编译实查，[CommandAlias("waitClick")]）：
     ///   · Execute 里 Engine.GetService&lt;IInputManager&gt;().ProcessInput = false
     ///     （禁用 Naninovel 自己的输入，finally 恢复）
+    ///   · once:true 时跳过 CustomVariable "Clicked_"+id == true 的目标；若全部已点过，
+    ///     WaitClick 会立即返回不等待。
     ///   · 每帧 UniTask.Yield 循环，等 ClickAdvanceTarget.ConsumeAnyClick(id)（任意
     ///     目标被点）或鼠标按下命中 AnyContainsScreenPoint
     ///   · 命中后把点击到的 id 写进 ResultVariable；once 时写 "Clicked_"+id=true
@@ -19,15 +22,12 @@ namespace SisterOtherParanoiaA11y
     ///   · private static Dictionary&lt;string, List&lt;ClickAdvanceTarget&gt;&gt; registry —— id → 目标
     ///   · private bool clickedThisFrame —— OnMouseDown 置位，ConsumeClick 消费
     ///   · 因此数字键 1-9 的「点击」= 反射给目标写 clickedThisFrame=true，
-    ///     下一帧 WaitClick 的循环即消费。**不用 SendInput 模拟鼠标**（旧模组
-    ///     ClickAssist 的做法），不依赖鼠标坐标、不碰 Win32。
-    ///
-    /// 铁律：registry / clickedThisFrame 是 private 成员 —— 这类**互操作事实**
-    /// 允许写进代码（流水线 §7：方法名 / 字段名属于实查事实，不是剧透），
-    /// 名字全部来自反编译实查，不猜。
+    ///     下一帧 WaitClick 的循环即消费。**不用 SendInput 模拟鼠标**。
     /// </summary>
     internal static class Hotspots
     {
+        private const string HotspotsTag = "hotspots";
+
         private static IScriptPlayer _player;
         private static bool _attached;
         private static readonly List<string> _pendingIds = new List<string>();
@@ -37,6 +37,8 @@ namespace SisterOtherParanoiaA11y
         private static FieldInfo _clickedField;
         private static bool _probed;
 
+        public static bool IsWaiting { get { return _pendingIds.Count > 0; } }
+
         public static void Attach()
         {
             if (_attached) return;
@@ -44,6 +46,8 @@ namespace SisterOtherParanoiaA11y
             {
                 _player = Engine.GetService<IScriptPlayer>();
                 _player.OnCommandExecutionStart += OnCommandExecutionStart;
+                _player.OnCommandExecutionFinish += OnCommandExecutionFinish;
+                _player.OnStop += OnScriptStop;
                 _attached = true;
                 Plugin.Log.LogInfo("[Hotspots] 已挂载（WaitClick 命令钩子）。");
             }
@@ -57,8 +61,43 @@ namespace SisterOtherParanoiaA11y
         {
             if (!_attached) return;
             try { if (_player != null) _player.OnCommandExecutionStart -= OnCommandExecutionStart; } catch { }
+            try { if (_player != null) _player.OnCommandExecutionFinish -= OnCommandExecutionFinish; } catch { }
+            try { if (_player != null) _player.OnStop -= OnScriptStop; } catch { }
             _attached = false;
+            ClearPending();
+        }
+
+        private static void OnScriptStop(Script _)
+        {
+            if (_pendingIds.Count > 0) ClearPending();
+        }
+
+        private static void OnCommandExecutionFinish(Command command)
+        {
+            if (command is CustomCommands.WaitClick && _pendingIds.Count > 0)
+            {
+                ClearPending();
+            }
+        }
+
+        private static void ClearPending()
+        {
             _pendingIds.Clear();
+            Repeat.Drop(HotspotsTag);
+        }
+
+        internal static string LabelOf(string id)
+        {
+            return GameLogic.HotspotLabelOf(id);
+        }
+
+        private static bool IsAlreadyClicked(ICustomVariableManager vars, string id)
+        {
+            if (vars == null || string.IsNullOrEmpty(id)) return false;
+            string name = "Clicked_" + id;
+            if (!vars.VariableExists(name)) return false;
+            var val = vars.GetVariableValue(name);
+            return val.Type == CustomVariableValueType.Boolean && val.Boolean;
         }
 
         private static void OnCommandExecutionStart(Command command)
@@ -68,23 +107,42 @@ namespace SisterOtherParanoiaA11y
                 var wait = command as CustomCommands.WaitClick;
                 if (wait == null) return;
 
-                _pendingIds.Clear();
-                // TargetIds：public StringListParameter（WaitClick.cs:16 实查）
+                ClearPending();
+
+                // TargetIds：public StringListParameter（WaitClick.cs 实查）
                 var ids = wait.TargetIds != null ? wait.TargetIds.ToReadOnlyList() : null;
+                bool once = Command.Assigned(wait.Once) && wait.Once.Value;
+                ICustomVariableManager vars = once && Engine.Initialized
+                    ? Engine.GetService<ICustomVariableManager>()
+                    : null;
+
                 if (ids != null)
                 {
                     for (int i = 0; i < ids.Count; i++)
                     {
                         string id = ids[i];
-                        if (!string.IsNullOrWhiteSpace(id)) _pendingIds.Add(id);
+                        if (string.IsNullOrWhiteSpace(id)) continue;
+                        // 与 WaitClick.Execute 保持一致：once:true 时跳过已点击项，
+                        // 防止把已消耗的旧热点排在前面导致按下后游戏不响应（软锁）。
+                        if (once && IsAlreadyClicked(vars, id)) continue;
+                        if (once && !nysec.UI.ClickAdvanceTarget.Exists(id)) continue;
+                        _pendingIds.Add(id);
                     }
                 }
                 if (_pendingIds.Count == 0) return;
                 if (Plugin.CfgReadHotspots != null && !Plugin.CfgReadHotspots.Value) return;
 
                 int max = Math.Min(_pendingIds.Count, 9);
-                Repeat.Say("等待场景点击：可用热点 " + _pendingIds.Count + " 个，按 1 到 " + max + " 键触发，"
-                    + "或用鼠标点击画面。", true);
+                var sb = new StringBuilder();
+                sb.Append("等待场景点击：可用热点 ").Append(_pendingIds.Count).Append(" 个，");
+                for (int i = 0; i < max; i++)
+                {
+                    if (i > 0) sb.Append('，');
+                    sb.Append(i + 1).Append(' ').Append(LabelOf(_pendingIds[i]));
+                }
+                sb.Append("。按 1 到 ").Append(max).Append(" 键触发，或用鼠标点击画面。");
+                // 不打断正在念的上一句台词，且推入重读优先项以便按退格重听
+                Repeat.Push(sb.ToString(), HotspotsTag, false);
             }
             catch (Exception e)
             {
@@ -100,18 +158,19 @@ namespace SisterOtherParanoiaA11y
         {
             if (_pendingIds.Count == 0) return false;
             if (Plugin.CfgReadHotspots != null && !Plugin.CfgReadHotspots.Value) return false;
-            if (n < 1 || n > _pendingIds.Count || n > 9) return false;  // 范围外交给别人（选项优先在 Plugin 里判）
+            if (n < 1 || n > _pendingIds.Count || n > 9) return false;
 
             string id = _pendingIds[n - 1];
+            string label = LabelOf(id);
             if (ForceClick(id))
             {
                 // 单击即推进 WaitClick，其余 id 不再等待
-                _pendingIds.Clear();
-                Repeat.Say("已点击热点 " + id + "。", true);
+                ClearPending();
+                Repeat.Say("已点击热点 " + label + "。", true);
             }
             else
             {
-                Repeat.Say("热点 " + id + " 当前不可点。", true);
+                Repeat.Say("热点 " + label + " 当前不可点。", true);
             }
             return true;
         }

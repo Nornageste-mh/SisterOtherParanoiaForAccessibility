@@ -43,7 +43,7 @@ namespace SisterOtherParanoiaA11y
     ///   sendNavigationEvents；只在导航模式接管时由 UiNav 掐 submit 通路
     ///   （A11yHost.ShouldMuteUnitySubmit）。
     /// </summary>
-    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.1.0.3")]
+    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.2.0.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "sop.a11y.reader";
@@ -69,6 +69,7 @@ namespace SisterOtherParanoiaA11y
         internal static ConfigEntry<string> CfgSpeechBackend;
 
         // ---- 界面导航 ----
+        internal static ConfigEntry<bool> CfgNativeFocus;
         internal static ConfigEntry<bool> CfgMenuNav;
         internal static ConfigEntry<string> CfgNavKey;
         internal static ConfigEntry<bool> CfgNavBlockGame;
@@ -135,9 +136,15 @@ namespace SisterOtherParanoiaA11y
                 "可以填：自动 / Tolk / NVDA / 争渡 / SAPI。\n" +
                 "钉死的后端不可用时**不会**回退 —— 这是刻意的，用于排查。");
 
-            CfgMenuNav = Config.Bind("界面导航", "菜单键盘导航", true,
-                "让标题菜单 / 存读档 / 设置可以用键盘操作并被朗读。\n" +
-                "  导航开关键  进入 / 退出导航模式（见下一项，本作默认 Ctrl+Alt+Shift+R）\n" +
+            CfgNativeFocus = Config.Bind("界面导航", "原生焦点键盘操作（无模式）", true,
+                "遵循 Framework 第 0 条纪律（B/C 路线）：菜单、蜘蛛网、商店、手机、画面调查、\n" +
+                "读心输入等界面打开时，直接用方向键移动游戏原生 EventSystem 焦点并朗读、回车/空格确认，\n" +
+                "无需先按任何模式开关键；普通剧情期间不拦截输入。");
+
+            CfgMenuNav = Config.Bind("界面导航", "遗留菜单导航模式（UiNav）", false,
+                "0.2.x 遗留方案（默认关闭）：需按组合键进入/退出独立的扫屏导航模式。\n" +
+                "仅在原生焦点操作无法覆盖某个极特殊界面时作为兜底启用。\n" +
+                "  导航开关键  进入 / 退出导航模式（默认 Ctrl+Alt+Shift+R）\n" +
                 "  上 / 下      上一项 / 下一项\n" +
                 "  左 / 右      调整滑条\n" +
                 "  回车 / 空格  激活\n" +
@@ -221,7 +228,6 @@ namespace SisterOtherParanoiaA11y
             A11yHost.GameLabelOf        = UiNav.GameLabelOf;
             A11yHost.GameGroupName      = UiNav.GameGroupName;
             A11yHost.GameGroupPriority  = UiNav.GameGroupPriority;
-            A11yHost.GameBypassRaycast  = UiNav.GameBypassRaycast;
 
             // 导航开关键钩子（v0.1.0.2 起启用）：平台层原来写死 Tab，本作 Tab 被
             // 界面切换占用，必须在逐作层换成组合键。这里把它交给配置项。
@@ -250,12 +256,16 @@ namespace SisterOtherParanoiaA11y
             }
             catch (Exception) { }
 
-            // 每帧入口：UiNav + 选项轮询。Naninovel 事件挂载见 Update 里的引擎轮询。
+            // 每帧入口：无模式原生焦点（默认）+ 遗留 UiNav（默认关）+ 选项轮询。
             A11yHost.TickUiNav = () =>
             {
                 A11yHost.DiagOn = CfgDiagLog != null && CfgDiagLog.Value;  // 允许运行时改配置
                 if (CfgMenuNav != null && CfgMenuNav.Value) UiNav.Update();
-                if (_naniReady) Choices.Update();
+                if (_naniReady)
+                {
+                    NativeFocus.Update();
+                    Choices.Update();
+                }
             };
 
             A11yHost.Validate();
@@ -313,6 +323,7 @@ namespace SisterOtherParanoiaA11y
                     Choices.Attach();
                     Hotspots.Attach();
                     SceneCue.Attach();
+                    NativeFocus.Attach();
                     _startTime = Time.unscaledTime;
                 }
 
@@ -422,7 +433,9 @@ namespace SisterOtherParanoiaA11y
             // 数字键选择与菜单导航都能被关掉 —— 写死「退格键」会念错（审计发现）。
             string hint = "无障碍补丁已加载。";
             bool hasClause = false;
-            if (menuNav && navKey.Length > 0) { hint += navKey + " 进入菜单导航"; hasClause = true; }
+            bool nativeFocus = CfgNativeFocus == null || CfgNativeFocus.Value;
+            if (nativeFocus) { hint += "界面内直接用方向键与回车操作"; hasClause = true; }
+            else if (menuNav && navKey.Length > 0) { hint += navKey + " 进入菜单导航"; hasClause = true; }
             if (choiceHotkeys) { hint += hasClause ? "，数字键选择选项" : "数字键选择选项"; hasClause = true; }
             if (repeatValid) { hint += hasClause ? "，" + repeatKey + " 重读当前内容" : repeatKey + " 重读当前内容"; }
             hint += "。";
@@ -435,6 +448,7 @@ namespace SisterOtherParanoiaA11y
             try { Choices.Detach(); } catch { }
             try { Hotspots.Detach(); } catch { }
             try { SceneCue.Detach(); } catch { }
+            try { NativeFocus.Detach(); } catch { }
             try
             {
                 if (_processBlocked)

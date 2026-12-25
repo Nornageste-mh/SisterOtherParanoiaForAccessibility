@@ -437,35 +437,6 @@ namespace SisterOtherParanoiaA11y
             return "";
         }
 
-        /// <summary>
-        /// 透明/异形热点按钮（AlphaHitTestButton / ScriptTriggerButton）在所属 CustomUI
-        /// 可见时跳过中心点射线检测，避免结局画面 Sister_CG1_SearchBad/Object1 因透明
-        /// 像素未命中中心射线而被误判为不可见导致卡关。
-        /// </summary>
-        internal static bool GameBypassRaycast(Selectable s)
-        {
-            if (s == null || !s.isActiveAndEnabled || !s.interactable) return false;
-            try
-            {
-                if (s.GetComponent<AlphaHitTestButton>() == null &&
-                    s.GetComponent<ScriptTriggerButton>() == null)
-                    return false;
-
-                var ui = s.GetComponentInParent<Naninovel.UI.CustomUI>();
-                if (ui != null && !ui.Visible) return false;
-
-                // 若祖先 CanvasGroup 明确隐藏或不可交互，则不绕过
-                var groups = s.GetComponentsInParent<CanvasGroup>(true);
-                for (int i = 0; i < groups.Length; i++)
-                {
-                    if (groups[i] != null && (!groups[i].interactable || groups[i].alpha < 0.05f))
-                        return false;
-                }
-                return true;
-            }
-            catch { return false; }
-        }
-
         /// <summary>组的排序权重（沿父链查 Canvas 根名）。</summary>
         internal static int GameGroupPriority(Transform root)
         {

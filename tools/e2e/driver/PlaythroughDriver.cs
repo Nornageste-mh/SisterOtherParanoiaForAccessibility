@@ -249,10 +249,9 @@ namespace SopA11yE2E
         private void StepTitleStart()
         {
             if (Now < _nextActionAt) return;
-            if (!Mod.UiNavActive())
+            if (!Mod.NativeFocusActive())
             {
-                VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
-                _nextActionAt = Now + 0.5f;
+                if (Now - _modeAt > 25f) Fail("标题画面原生焦点未就绪");
                 return;
             }
             string cur = Mod.CurrentItemName();
@@ -260,7 +259,7 @@ namespace SopA11yE2E
             {
                 VInput.Request(KeyCode.Return);
                 _uiActivations++;
-                Paths.Log("[PLAY] 标题画面激活 NewGameButton（组=" + Mod.CurrentItemGroupRootName() + "）");
+                Paths.Log("[PLAY] 无模式标题画面激活 NewGameButton（UI=" + Mod.NativeFocusUiName() + "）");
                 SetMode(Mode.Play);
                 _nextActionAt = Now + 1.0f;
                 return;
@@ -368,15 +367,11 @@ namespace SopA11yE2E
             }
             _inworldRetryDigit = 1;
 
-            // 7) 收到交互 UI 提示，或者剧情停滞 > 2.2s 且未在播放 → 进入导航模式操作 UI
-            bool idle = (Now - _lastProgressAt > 2.2f) && !Mod.IsScriptPlaying();
-            bool longIdle = (Now - _lastProgressAt > 6.5f);
-            if (_uiCuePending && Now - _lastProgressAt > 0.8f || idle || longIdle)
+            // 7) 检测到原生交互 UI 打开（无模式，无需按任何切换键！）→ 直接用方向键+回车操作
+            if (Mod.NativeFocusActive() && Now - _lastProgressAt > 0.4f)
             {
                 _uiCuePending = false;
-                _navEntered = false;
                 _navSteps = 0;
-                _navGroupHops = 0;
                 _navInputFilled = false;
                 _lastNavItem = "";
                 _sameNavItem = 0;
@@ -398,56 +393,29 @@ namespace SopA11yE2E
             if (Time.timeScale != 1f) Time.timeScale = 1f;
             if (Now < _nextActionAt) return;
 
-            // 若在导航期间突然出现选项/热点/世界物件，退出导航回到 Play
-            if (Mod.ChoicesCount() > 0 || Mod.HotspotsWaiting())
+            if (Mod.ChoicesCount() > 0 || Mod.HotspotsWaiting() || !Mod.NativeFocusActive())
             {
-                if (Mod.UiNavActive())
-                    VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
                 SetMode(Mode.Play);
                 return;
             }
 
-            if (!Mod.UiNavActive())
-            {
-                if (!_navEntered)
-                {
-                    _navEntered = true;
-                    VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
-                    _nextActionAt = Now + 0.45f;
-                    return;
-                }
-                // 已经退出了导航（例如按回车激活按钮后 UI 消失），回到 Play
-                SetMode(Mode.Play);
-                return;
-            }
-
-            string groupRoot = Mod.CurrentItemGroupRootName();
+            string uiName = Mod.NativeFocusUiName();
             string cur = Mod.CurrentItemName();
-            int groupItems = Mod.CurrentGroupItemCount();
-            int groupCount = Mod.GroupCount();
+            int groupItems = Mod.NativeFocusItemCount();
 
             if (cur == _lastNavItem) _sameNavItem++;
             else { _lastNavItem = cur; _sameNavItem = 0; }
 
-            // 跳过对话框控制栏组与标题画面隐藏彩蛋 Object1（防误入 SecretSister1 循环）
-            bool isControlBar = groupRoot.IndexOf("Printer", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                groupRoot.IndexOf("Dialogue", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                groupRoot.IndexOf("ControlPanel", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                (groupRoot.IndexOf("TitleUI", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                                 cur.Equals("Object1", StringComparison.OrdinalIgnoreCase)) ||
-                                ControlBarButtons.Contains(cur);
-
-            if (isControlBar && groupCount > 1 && _navGroupHops < groupCount)
+            // 结局结束后回到标题画面：直接收尾判定通关
+            if (_reachedEnding2 && uiName.IndexOf("TitleUI", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                VInput.Request(KeyCode.PageDown);
-                _navGroupHops++;
-                _navSteps = 0;
-                _sameNavItem = 0;
-                _nextActionAt = Now + 0.3f;
+                _returnedToTitleAfterEnding = true;
+                Paths.Log("[PLAY] Ending2 结束并回到 TitleUI，单周目完整通关达成！");
+                SetMode(Mode.Done);
                 return;
             }
 
-            // 若当前项是输入框（HiyakawaInputUI 读心输入框）：激活、填字、跳去点确定
+            // 输入框（HiyakawaInputUI 读心输入框）：填字并按向下键到确定按钮
             if (Mod.CurrentItemIsInputField() && !_navInputFilled)
             {
                 Mod.SetCurrentInputText("sister");
@@ -458,44 +426,28 @@ namespace SopA11yE2E
                 return;
             }
 
-            // 结局结束后回到标题画面：直接收尾判定通关（不再重开第二周目）
-            if (_reachedEnding2 && groupRoot.IndexOf("TitleUI", StringComparison.OrdinalIgnoreCase) >= 0)
+            // 跳过标题彩蛋与锁定提示
+            bool skipItem = (uiName.IndexOf("TitleUI", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                             cur.Equals("Object1", StringComparison.OrdinalIgnoreCase)) ||
+                            ControlBarButtons.Contains(cur);
+            if (skipItem && groupItems > 1 && _sameNavItem < 2)
             {
-                _returnedToTitleAfterEnding = true;
-                Paths.Log("[PLAY] Ending2 结束并回到 TitleUI，单周目完整通关达成！");
-                SetMode(Mode.Done);
+                VInput.Request(KeyCode.DownArrow);
+                _nextActionAt = Now + 0.25f;
                 return;
             }
 
-            // 在非控制栏组里，按轮询游标选一个未点过的交互控件
-            if (!isControlBar && !string.IsNullOrEmpty(cur))
+            if (!string.IsNullOrEmpty(cur))
             {
-                int cursor;
-                _uiClickCursor.TryGetValue(groupRoot, out cursor);
-                if (groupItems > 0) cursor = cursor % groupItems;
-
-                if (_navSteps < cursor && _sameNavItem < 2)
-                {
-                    VInput.Request(KeyCode.DownArrow);
-                    _navSteps++;
-                    _nextActionAt = Now + 0.2f;
-                    return;
-                }
-
-                // 激活当前交互项！
-                _uiClickCursor[groupRoot] = cursor + 1;
                 VInput.Request(KeyCode.Return);
                 _uiActivations++;
-                Paths.Log("[PLAY] 导航激活：" + cur + "（组=" + groupRoot + "，第 " + (cursor + 1) + "/" + groupItems + " 项）");
+                Paths.Log("[PLAY] 无模式原生焦点激活：" + cur + "（UI=" + uiName + "）");
                 _lastProgressAt = Now;
-                _nextActionAt = Now + 0.8f;
+                _nextActionAt = Now + 0.7f;
                 SetMode(Mode.Play);
                 return;
             }
 
-            // 兜底：退出导航回去继续推剧情
-            VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
-            _nextActionAt = Now + 0.4f;
             SetMode(Mode.Play);
         }
 

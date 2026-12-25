@@ -65,8 +65,9 @@ namespace SisterOtherParanoiaA11y
                 var list = show.UINames.ToReadOnlyList();
                 if (list == null || list.Count == 0) return;
 
+                bool nativeFocus = Plugin.CfgNativeFocus == null || Plugin.CfgNativeFocus.Value;
                 string navKey = Plugin.CfgNavKey != null ? Plugin.CfgNavKey.Value.Trim() : "";
-                bool menuNav = Plugin.CfgMenuNav == null || Plugin.CfgMenuNav.Value;
+                bool menuNav = Plugin.CfgMenuNav != null && Plugin.CfgMenuNav.Value;
 
                 for (int i = 0; i < list.Count; i++)
                 {
@@ -74,7 +75,11 @@ namespace SisterOtherParanoiaA11y
                     if (hint.Length == 0) continue;
 
                     string msg = "已打开：" + hint + "。";
-                    if (menuNav && navKey.Length > 0 && !UiNav.Active)
+                    if (nativeFocus)
+                    {
+                        msg += "方向键切换，回车确认。";
+                    }
+                    else if (menuNav && navKey.Length > 0 && !UiNav.Active)
                     {
                         msg += "按 " + navKey + " 进入导航操作。";
                     }

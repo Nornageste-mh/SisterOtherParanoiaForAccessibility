@@ -118,6 +118,30 @@ namespace SopA11yE2E
             return m == null ? null : m.Invoke(null, args);
         }
 
+        public static bool NativeFocusActive()
+        {
+            var t = Type("SisterOtherParanoiaA11y.NativeFocus");
+            if (t == null) return false;
+            var p = t.GetProperty("IsActive", BindingFlags.Static | BindingFlags.Public);
+            return p != null && Convert.ToBoolean(p.GetValue(null));
+        }
+
+        public static string NativeFocusUiName()
+        {
+            var t = Type("SisterOtherParanoiaA11y.NativeFocus");
+            if (t == null) return "";
+            var p = t.GetProperty("ActiveUiName", BindingFlags.Static | BindingFlags.Public);
+            return p == null ? "" : (p.GetValue(null) as string ?? "");
+        }
+
+        public static int NativeFocusItemCount()
+        {
+            var t = Type("SisterOtherParanoiaA11y.NativeFocus");
+            if (t == null) return 0;
+            var p = t.GetProperty("ItemCount", BindingFlags.Static | BindingFlags.Public);
+            return p == null ? 0 : Convert.ToInt32(p.GetValue(null));
+        }
+
         public static bool UiNavActive()
         {
             var t = Type("SisterOtherParanoiaA11y.UiNav");
@@ -131,9 +155,16 @@ namespace SopA11yE2E
             Call(Type("SisterOtherParanoiaA11y.UiNav"), "Toggle");
         }
 
-        /// <summary>UiNav 当前选中项的 GameObject 名（用于精确找 Exit / Start）。</summary>
+        /// <summary>当前原生焦点（优先）或 UiNav 选中项的 GameObject 名。</summary>
         public static string CurrentItemName()
         {
+            var nt = Type("SisterOtherParanoiaA11y.NativeFocus");
+            if (nt != null)
+            {
+                var np = nt.GetProperty("CurrentItem", BindingFlags.Static | BindingFlags.Public);
+                var nsel = np == null ? null : np.GetValue(null) as UnityEngine.Component;
+                if (nsel != null) return nsel.gameObject.name;
+            }
             var t = Type("SisterOtherParanoiaA11y.UiNav");
             object sel = Call(t, "CurrentItem");
             if (sel == null) return "";
@@ -206,6 +237,14 @@ namespace SopA11yE2E
 
         public static bool CurrentItemIsInputField()
         {
+            var nt = Type("SisterOtherParanoiaA11y.NativeFocus");
+            if (nt != null)
+            {
+                var np = nt.GetProperty("CurrentItem", BindingFlags.Static | BindingFlags.Public);
+                object nsel = np == null ? null : np.GetValue(null);
+                if (nsel != null)
+                    return nsel.GetType().Name.IndexOf("InputField", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
             var t = Type("SisterOtherParanoiaA11y.UiNav");
             object sel = Call(t, "CurrentItem");
             if (sel == null) return false;
@@ -217,8 +256,18 @@ namespace SopA11yE2E
         {
             try
             {
-                var t = Type("SisterOtherParanoiaA11y.UiNav");
-                object sel = Call(t, "CurrentItem");
+                object sel = null;
+                var nt = Type("SisterOtherParanoiaA11y.NativeFocus");
+                if (nt != null)
+                {
+                    var np = nt.GetProperty("CurrentItem", BindingFlags.Static | BindingFlags.Public);
+                    sel = np == null ? null : np.GetValue(null);
+                }
+                if (sel == null)
+                {
+                    var t = Type("SisterOtherParanoiaA11y.UiNav");
+                    sel = Call(t, "CurrentItem");
+                }
                 if (sel == null) return false;
                 var p = sel.GetType().GetProperty("text", BindingFlags.Instance | BindingFlags.Public);
                 if (p == null || !p.CanWrite) return false;

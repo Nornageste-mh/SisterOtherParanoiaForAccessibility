@@ -268,34 +268,18 @@ namespace SopA11yE2E
 
         private void StepNavEnter()
         {
-            if (Now - _phaseAt > 0.5f && !_navToggleSent)
-            {
-                VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
-                _navToggleSent = true;
-                _nextActionAt = Now + 0.6f;
-                Paths.Log("[E2E] 合成导航开关键");
-                return;
-            }
-
-            if (Mod.UiNavActive() || SpeechContains("导航模式"))
+            // v0.2.0.0 无模式原生焦点：不按任何模式开关，直接确认 NativeFocus 已自动接管标题画面！
+            if (Mod.NativeFocusActive() && !string.IsNullOrEmpty(Mod.CurrentItemName()))
             {
                 Mark("nav_enter");
+                Paths.Log("[E2E] 无模式原生焦点已就绪（无需按模式键）：UI=" + Mod.NativeFocusUiName() + " 项=" + Mod.CurrentItemName());
                 SetPhase(Phase.NavScan);
                 return;
             }
 
-            if (Now - _phaseAt > 6f)
+            if (Now - _phaseAt > 8f)
             {
-                // 重试一次（可能上一帧组合键与游戏输入相撞）
-                if (_scanSteps < 2)
-                {
-                    _scanSteps++;
-                    _navToggleSent = false;
-                    _phaseAt = Now;
-                    Paths.Log("[E2E] 导航模式未出现，重试组合键");
-                    return;
-                }
-                Fail("合成导航开关键后没有进入导航模式");
+                Fail("无模式原生焦点在标题画面未就绪");
             }
         }
 
@@ -481,40 +465,13 @@ namespace SopA11yE2E
                 return;
             }
 
-            // 卡住救援：8 秒没有新播报，就在导航里按一次回车，试着激活当前项（例如关卡选择）
-            if (Now - _lastSpeechAt > 8f && !_choiceDigitSent)
+            // 无模式原生焦点下无需开关导航；仅在有交互 UI 且卡住时直接按回车
+            if (Now - _lastSpeechAt > 8f && !_choiceDigitSent && Mod.NativeFocusActive())
             {
-                if (_stallStep == 0)
-                {
-                    _stallStep = 1;
-                    _stallAt = Now;
-                    VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
-                    Paths.Log("[E2E] 8 秒无新播报，尝试打开导航找可激活项");
-                    return;
-                }
-                if (_stallStep == 1 && Now - _stallAt > 1.5f)
-                {
-                    _stallStep = 2;
-                    _stallAt = Now;
-                    Paths.Log("[E2E] 导航当前项：" + Mod.CurrentItemName());
-                    VInput.Request(KeyCode.Return);
-                    return;
-                }
-                if (_stallStep == 2 && Now - _stallAt > 2.5f)
-                {
-                    _stallStep = 3;
-                    _stallAt = Now;
-                    if (Mod.UiNavActive()) VInput.Request(KeyCode.LeftControl, KeyCode.LeftAlt, KeyCode.LeftShift, KeyCode.R);
-                    Paths.Log("[E2E] 收尾：关闭导航，继续推进");
-                    return;
-                }
-                if (_stallStep == 3 && Now - _stallAt > 1.2f)
-                {
-                    _stallStep = 0;
-                    _lastSpeechAt = Now;
-                    return;
-                }
-                if (_stallStep > 0) return;
+                VInput.Request(KeyCode.Return);
+                _lastSpeechAt = Now;
+                Paths.Log("[E2E] 8 秒无新播报且存在交互 UI，直接回车激活当前原生焦点项：" + Mod.CurrentItemName());
+                return;
             }
             // 推进剧情：0.6 秒点一次「继续」
             if (Now - _lastContinueAt > 0.6f && !(_choiceDigitSent))

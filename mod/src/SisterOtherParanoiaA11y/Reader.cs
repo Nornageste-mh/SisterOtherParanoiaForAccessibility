@@ -69,6 +69,11 @@ namespace SisterOtherParanoiaA11y
         {
             try
             {
+                // 辅助打印机（PopupMessage 悬停气泡、EyeMessage* 眼窗线索）不覆盖主剧情台词，
+                // 也不打断正在朗读的长段独白（其文本分别由 HoverText / InWorld 负责读取）。
+                string printerId = args.Printer != null ? args.Printer.Id : "";
+                if (GameLogic.IsAuxPrinter(printerId)) return;
+
                 string raw = args.Message.Text;   // LocalizableText → string 隐式转换
                 string text = TextProc.Clean(raw);
                 if (!TextProc.ShouldRead(text)) return;
@@ -100,14 +105,14 @@ namespace SisterOtherParanoiaA11y
 
                 if (isAppend)
                 {
-                    // 追加段：只念**新加的部分**，别把前半句再念一遍；
+                    // 追加段：使用 interrupt=false 接续排队，绝不掐断前半句未读完的语音；
                     // 整句另记进缓冲区，重读键听到的是完整一句。
-                    Repeat.Say(text, true);
+                    SpeechQueue.SayLong(text, false);
                     Repeat.Note(line);
                 }
                 else
                 {
-                    Repeat.Say(line);
+                    SpeechQueue.SayLong(line, true);
                 }
             }
             catch (Exception e)
@@ -123,7 +128,7 @@ namespace SisterOtherParanoiaA11y
             // 快进停下：补念停在的那一句（屏幕上是什么，读屏用户完全不知道）
             bool announce = Plugin.CfgAnnounceOnSkipStop == null || Plugin.CfgAnnounceOnSkipStop.Value;
             if (!announce || string.IsNullOrEmpty(_line) || !ReadLinesEnabled()) return;
-            Repeat.Say(Compose());
+            SpeechQueue.SayLong(Compose(), true);
         }
 
         /// <summary>

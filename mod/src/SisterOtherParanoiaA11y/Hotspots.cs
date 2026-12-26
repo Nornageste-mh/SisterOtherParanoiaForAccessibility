@@ -138,7 +138,12 @@ namespace SisterOtherParanoiaA11y
                 for (int i = 0; i < max; i++)
                 {
                     if (i > 0) sb.Append('，');
-                    sb.Append(i + 1).Append(' ').Append(LabelOf(_pendingIds[i]));
+                    string hid = _pendingIds[i];
+                    string hlabel = LabelOf(hid);
+                    string hover = ReadHoverForId(hid);
+                    sb.Append(i + 1).Append(' ').Append(hlabel);
+                    if (!string.IsNullOrEmpty(hover) && !string.Equals(hover, hlabel, StringComparison.Ordinal))
+                        sb.Append("「").Append(hover).Append("」");
                 }
                 sb.Append("。按 1 到 ").Append(max).Append(" 键触发，或用鼠标点击画面。");
                 // 不打断正在念的上一句台词，且推入重读优先项以便按退格重听
@@ -175,17 +180,44 @@ namespace SisterOtherParanoiaA11y
             return true;
         }
 
+        private static string ReadHoverForId(string id)
+        {
+            try
+            {
+                EnsureProbed();
+                if (_registryField == null) return "";
+                var registry = _registryField.GetValue(null) as Dictionary<string, List<nysec.UI.ClickAdvanceTarget>>;
+                if (registry == null) return "";
+                List<nysec.UI.ClickAdvanceTarget> list;
+                if (!registry.TryGetValue(id, out list) || list == null) return "";
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var tgt = list[i];
+                    if (tgt != null && tgt.isActiveAndEnabled)
+                    {
+                        string h = HoverText.ReadFor(tgt.gameObject);
+                        if (!string.IsNullOrEmpty(h)) return h;
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static void EnsureProbed()
+        {
+            if (_probed) return;
+            _probed = true;
+            Type t = typeof(nysec.UI.ClickAdvanceTarget);
+            _registryField = t.GetField("registry", BindingFlags.NonPublic | BindingFlags.Static);
+            _clickedField = t.GetField("clickedThisFrame", BindingFlags.NonPublic | BindingFlags.Instance);
+        }
+
         private static bool ForceClick(string id)
         {
             try
             {
-                if (!_probed)
-                {
-                    _probed = true;
-                    Type t = typeof(nysec.UI.ClickAdvanceTarget);
-                    _registryField = t.GetField("registry", BindingFlags.NonPublic | BindingFlags.Static);
-                    _clickedField = t.GetField("clickedThisFrame", BindingFlags.NonPublic | BindingFlags.Instance);
-                }
+                EnsureProbed();
                 // 公共 API 先验存在性（Exists 是 public static，实查）
                 if (!nysec.UI.ClickAdvanceTarget.Exists(id)) return false;
                 if (_registryField == null || _clickedField == null) return false;

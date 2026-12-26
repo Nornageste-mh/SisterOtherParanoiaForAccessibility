@@ -49,14 +49,36 @@ namespace SisterOtherParanoiaA11y
             return GameLogic.DescribeShowUi(uiName);
         }
 
+        internal static string CurrentLocale()
+        {
+            try
+            {
+                if (Engine.Initialized)
+                {
+                    var l10n = Engine.GetService<ILocalizationManager>();
+                    if (l10n != null && !string.IsNullOrEmpty(l10n.SelectedLocale))
+                        return l10n.SelectedLocale;
+                }
+            }
+            catch { }
+            return "zh";
+        }
+
+        private static bool AudioDescEnabled()
+        {
+            return Plugin.CfgAudioDescription == null || Plugin.CfgAudioDescription.Value;
+        }
+
         private static void OnCommandExecutionStart(Command command)
         {
             if (Plugin.CfgSceneCues != null && !Plugin.CfgSceneCues.Value) return;
             try
             {
+                string locale = CurrentLocale();
                 if (command is PlayCreditsMovie)
                 {
-                    Repeat.Say("正在播放制作人员名单。", false);
+                    string ad = AudioDescEnabled() ? GameLogic.DescribeSceneAudio("PlayCreditsMovie", locale) : "";
+                    Repeat.Say(ad.Length > 0 ? ad : "正在播放制作人员名单。", false);
                     return;
                 }
 
@@ -71,19 +93,32 @@ namespace SisterOtherParanoiaA11y
 
                 for (int i = 0; i < list.Count; i++)
                 {
-                    string hint = DescribeShowUi(list[i]);
-                    if (hint.Length == 0) continue;
+                    string uiName = list[i];
+                    string hint = DescribeShowUi(uiName);
+                    string ad = AudioDescEnabled() ? GameLogic.DescribeSceneAudio(uiName, locale) : "";
+                    if (hint.Length == 0 && ad.Length == 0) continue;
 
-                    string msg = "已打开：" + hint + "。";
-                    if (nativeFocus)
+                    string msg = "";
+                    if (ad.Length > 0) msg += ad;
+                    if (hint.Length > 0)
                     {
-                        msg += "方向键切换，回车确认。";
+                        string lang = GameLogic.NormalizeLocale(locale);
+                        if (lang == "ja")
+                        {
+                            if (nativeFocus) msg += " 方向キーで選択、Enterで決定。";
+                        }
+                        else if (lang == "en")
+                        {
+                            if (nativeFocus) msg += " Use arrow keys to navigate and Enter to confirm.";
+                        }
+                        else
+                        {
+                            if (ad.Length == 0) msg += "已打开：" + hint + "。";
+                            if (nativeFocus) msg += "方向键切换，回车确认。";
+                            else if (menuNav && navKey.Length > 0 && !UiNav.Active) msg += "按 " + navKey + " 进入导航操作。";
+                        }
                     }
-                    else if (menuNav && navKey.Length > 0 && !UiNav.Active)
-                    {
-                        msg += "按 " + navKey + " 进入导航操作。";
-                    }
-                    Repeat.Say(msg, false);
+                    if (msg.Length > 0) SpeechQueue.SayLong(msg.Trim(), false);
                     return;
                 }
             }

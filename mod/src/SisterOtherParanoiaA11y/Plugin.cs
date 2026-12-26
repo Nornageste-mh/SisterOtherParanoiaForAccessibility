@@ -43,7 +43,7 @@ namespace SisterOtherParanoiaA11y
     ///   sendNavigationEvents；只在导航模式接管时由 UiNav 掐 submit 通路
     ///   （A11yHost.ShouldMuteUnitySubmit）。
     /// </summary>
-    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.2.0.0")]
+    [BepInPlugin(Guid, "妹妹、他人、妄想症 A11y Reader", "0.2.0.1")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "sop.a11y.reader";
@@ -64,6 +64,7 @@ namespace SisterOtherParanoiaA11y
         internal static ConfigEntry<bool> CfgReadHotspots;
         internal static ConfigEntry<bool> CfgReadInWorld;
         internal static ConfigEntry<bool> CfgSceneCues;
+        internal static ConfigEntry<bool> CfgAudioDescription;
         internal static ConfigEntry<bool> CfgAnnounceOnSkipStop;
         internal static ConfigEntry<string> CfgRepeatKey;
         internal static ConfigEntry<string> CfgSpeechBackend;
@@ -122,6 +123,10 @@ namespace SisterOtherParanoiaA11y
             CfgSceneCues = Config.Bind("朗读", "交互界面提示", true,
                 "当游戏弹出蜘蛛网、商店、手机、画面调查、读心输入或制作人员名单等界面时，\n" +
                 "温和播报提示（不打断上一句台词），避免剧情停住时一片安静。");
+
+            CfgAudioDescription = Config.Bind("朗读", "场景画面描述（口述影像）", true,
+                "参考无障碍电影口述影像实践，在关键视觉与调查场景展开时插播客观、简练、\n" +
+                "不剧透的画面构图描述（不打断台词），并跟随游戏语言自动切换中 / 日 / 英。");
 
             CfgAnnounceOnSkipStop = Config.Bind("朗读", "快进停止时补念当前句", true,
                 "快进停下来时把停在的那一句补念出来。\n" +
@@ -322,6 +327,7 @@ namespace SisterOtherParanoiaA11y
                     Reader.Attach();
                     Choices.Attach();
                     Hotspots.Attach();
+                    HoverText.Attach();
                     SceneCue.Attach();
                     NativeFocus.Attach();
                     _startTime = Time.unscaledTime;
@@ -402,9 +408,8 @@ namespace SisterOtherParanoiaA11y
         {
             KeyCode k = KeyEdge.Parse(CfgRepeatKey.Value);
             if (k == KeyCode.None || !KeyEdge.Pressed(k)) return;
-            // 统一走 L1 重读缓冲区：有选项时先念选项，选项消失后自动退回台词。
-            // 逐作层不再分别问 Reader / Choices（那样选项、热点、物件播报都重读不到）。
-            Repeat.Again();
+            // 统一走 L1 重读缓冲区；超长句自动分段排队重读，避免截断。
+            SpeechQueue.ReplayCurrent();
         }
 
         private void HandleBackendKey()
@@ -447,6 +452,7 @@ namespace SisterOtherParanoiaA11y
             try { Reader.Detach(); } catch { }
             try { Choices.Detach(); } catch { }
             try { Hotspots.Detach(); } catch { }
+            try { HoverText.Detach(); } catch { }
             try { SceneCue.Detach(); } catch { }
             try { NativeFocus.Detach(); } catch { }
             try

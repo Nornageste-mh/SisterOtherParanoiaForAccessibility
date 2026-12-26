@@ -159,6 +159,17 @@ namespace SisterOtherParanoiaA11y
             if (Choices.HasChoices) return;    // 选项优先念，别抢
 
             var sb = new StringBuilder();
+            if (Plugin.CfgAudioDescription == null || Plugin.CfgAudioDescription.Value)
+            {
+                bool hasEye = false;
+                for (int i = 0; i < _entries.Count; i++)
+                    if (_entries[i].Comp is WorldScriptTriggerButton) { hasEye = true; break; }
+                if (hasEye)
+                {
+                    string ad = GameLogic.DescribeSceneAudio("EyeWindows", SceneCue.CurrentLocale());
+                    if (ad.Length > 0) sb.Append(ad);
+                }
+            }
             sb.Append("画面上有 ").Append(_entries.Count).Append(" 个可以点击的地方：");
             for (int i = 0; i < _entries.Count; i++)
             {
@@ -424,7 +435,7 @@ namespace SisterOtherParanoiaA11y
                         string cleaned = TextProc.Clean(actor.Messages[m].Text);
                         if (!string.IsNullOrWhiteSpace(cleaned))
                         {
-                            return cleaned.Length > 40 ? cleaned.Substring(0, 40) + "…" : cleaned;
+                            return cleaned;
                         }
                     }
                 }

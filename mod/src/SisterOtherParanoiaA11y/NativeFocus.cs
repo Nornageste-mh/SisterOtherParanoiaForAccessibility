@@ -527,6 +527,14 @@ namespace SisterOtherParanoiaA11y
             var sb = new StringBuilder();
             sb.Append(label).Append("，").Append(kind);
 
+            // 若按钮绑定了悬停描述（EventTrigger PointerEnter → PlayScript @print {T_...}），
+            // 直接读取本地化文本并随焦点朗读，不模拟鼠标悬停。
+            string hover = HoverText.ReadFor(s.gameObject);
+            if (!string.IsNullOrEmpty(hover) && !string.Equals(hover, label, StringComparison.Ordinal))
+            {
+                sb.Append("：「").Append(hover).Append("」");
+            }
+
             var sl = s as Slider;
             if (sl != null)
             {

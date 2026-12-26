@@ -15,6 +15,22 @@
 | 0.1.0.2 | 开发中（已完成构建 + 无头单元测试 + 静态自检 + **零焦点实机 E2E**，尚未人工盲测） | 修三条实机反馈：导航开关键改 Ctrl+Alt+Shift+R、世界物件播报、开发者面板排除 |
 | 0.1.0.3 | 已完成构建 + 166 项无头单测 + 静态自检 + **零焦点完整通关 E2E（85 剧本 / 2718 句 / 0 泄漏）** | 完整通关递归打磨：修复结局 `once:true` 热点软锁与透明按钮射线误排、眼窗线索文字朗读、蜘蛛网节点命名与交互界面提示 |
 | 0.2.0.0 | 已完成构建 + 166 项无头单测 + 静态自检 + **无模式零焦点实机 E2E**（待人工真读屏盲测） | 对齐 Framework 0.2.7.2 第 0 条纪律：新增 L3 无模式原生焦点 `NativeFocus.cs`，取消必按 `Ctrl+Alt+Shift+R` 模式开关，`UiNav` 降为默认关遗留并撤回 L1/L2 偏离 |
+| 0.2.0.1 | 已完成构建 + 199 项无头单测 + 静态自检 + **无模式零焦点实机 E2E**（待人工真读屏盲测） | 修复长文本朗读截断、无鼠标悬停直读选择/调查项本地化描述（`HoverText.cs`）、新增三语场景画面描述/口述影像（`zh/ja/en`） |
+
+## 0.2.0.1
+
+### 玩家实机反馈修复与体验升级
+
+1. **修复长文本朗读不全（`Reader.cs` / `SpeechQueue.cs` / `GameLogic.cs` / `InWorld.cs`）**：
+   - 修复 `Reader.OnPrintStarted` 在 `args.Append == true` 追加段时传 `interrupt: true` 掐断前半句的问题，改为 `interrupt: false` 接续排队。
+   - 隔离辅助打印机（`PopupMessage` / `EyeMessage*`），防止悬停气泡或眼窗打印机打断主剧情长段独白。
+   - 新增 `GameLogic.SplitSpeechChunks` 与 `SpeechQueue`（严格经由 `Repeat` 唯一出口），对超过 140 字符的长句按自然句界自动分段排队朗读并完整写回重读缓冲区，连 `Backspace` 重读长句也同步分段防截断（针对争渡 ZDSRAPI 与部分 TTS 合成器长串截断）。
+   - 移除 `InWorld.ReadSiblingPrinterText` 中 40 字硬截断，完整朗读眼窗线索。
+2. **修复选择 / 调查场景信息缺失——无鼠标悬停直读本地化文本（`HoverText.cs` / `NativeFocus.cs` / `Hotspots.cs`）**：
+   - 经全库资源实查，本作商店（`OP_Store_UI`）、手机（`SmartPhone_CG_UI`）、人物选择（`Circle_UI`）、牡丹/姐姐/烟草画面调查、地图（`MapUI`）以及 10 处 `@waitClick` 场景热点均通过 `EventTrigger(PointerEnter)` 或 `WorldHoverTrigger.onPointerEnter` 绑定 `PlayScript`（`@print {T_...}`）。
+   - 新增 `HoverText.cs` 直接只读提取 `PlayScript.scriptText` 中的 `{T_...}` 键，并从游戏自身的 `ITextManager("Script")` 解析当前语言下的本地化文本，在焦点移动或热点播报时直接念出——**全程不模拟鼠标悬停、零副作用、自动支持中/日/英三语**。
+3. **新增多语言场景画面描述 / 口述影像（`GameLogic.DescribeSceneAudio` / `SceneCue.cs` / `InWorld.cs`）**：
+   - 参考无障碍电影口述影像讲述人实践，在关键视觉与调查画面展开时以 `interrupt: false`（不打断台词）插播客观、简练、不剧透的画面构图描述，跟随游戏 `ILocalizationManager.SelectedLocale` 自动切换 `zh` / `ja` / `en` 三语；可在配置项「场景画面描述（口述影像）」中随时开关。
 
 ## 0.2.0.0
 
